@@ -627,7 +627,17 @@ export function createCinematicUiBridge({
     if (partial) emit('shoot:partial_result', { activeKind: 'shoot', phase, result: partial, error: null });
     if (phase !== 'completed') return;
     try {
-      const sheet = await client.loadShootContactSheet(shoot.shoot_id);
+      let sheet = null;
+      try {
+        sheet = await client.loadShootContactSheet(shoot.shoot_id);
+      } catch (firstErr) {
+        if (firstErr?.status === 409) {
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          sheet = await client.loadShootContactSheet(shoot.shoot_id).catch(() => null);
+        } else {
+          throw firstErr;
+        }
+      }
       const delivered = shootResultFromState(shoot);
       const frames = sheet?.shots ?? sheet?.frames ?? sheet?.images ?? [];
       const urls = frames.map((frame) => frame?.image_url

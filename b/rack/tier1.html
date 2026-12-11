@@ -1,0 +1,2982 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Prototype A — Three.js PBR + Live XPBD Cloth &amp; Hanger Rack · WARDROBE R&amp;D</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --milk: #F5F3ED;
+      --sand: #E9E5DC;
+      --alum: #A6A8A3;
+      --graphite: #353633;
+      --ink: #1D1E1C;
+      --rule: rgba(245, 243, 237, 0.14);
+      --rule-strong: rgba(245, 243, 237, 0.28);
+      --glass: rgba(22, 23, 21, 0.68);
+      --glass-hover: rgba(34, 36, 33, 0.82);
+      --grain-base: 0.60;
+      --grain-move: 0.10;
+      --grain-scale: 1;
+      --speed: 0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--ink);
+      color: var(--milk);
+      font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, monospace;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Full-viewport stage with width-first 16:9 cover .film framing */
+    .stage {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: var(--ink);
+    }
+
+    .film {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      transform: translate(-50%, -50%);
+      background: var(--ink);
+      overflow: hidden;
+    }
+
+    .plate {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity;
+    }
+    .film[data-orbit="1"] .plate {
+      opacity: 0;
+    }
+
+    #gl {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+      z-index: 2;
+    }
+    #gl:active { cursor: grabbing; }
+
+    /* WARDROBE exact film grade + silver grain + warm halation */
+    .grade {
+      position: absolute;
+      inset: -2%;
+      pointer-events: none;
+      z-index: 3;
+      background:
+        radial-gradient(120% 80% at 50% 45%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.42) 100%),
+        linear-gradient(180deg, rgba(29, 30, 28, 0.30) 0%, rgba(29, 30, 28, 0) 26%, rgba(29, 30, 28, 0) 74%, rgba(29, 30, 28, 0.46) 100%);
+      transition: opacity 320ms ease;
+    }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      opacity: calc(var(--grain-base) + var(--grain-move) * var(--speed, 0));
+      mix-blend-mode: soft-light;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='1' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+      background-size: calc(180px * var(--grain-scale));
+      transition: opacity 320ms ease;
+    }
+
+    .grain::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      mix-blend-mode: screen;
+      background: radial-gradient(120% 80% at 50% 42%,
+        rgba(255, 214, 170, 0.10) 0%, rgba(255, 190, 140, 0) 62%);
+    }
+
+    .stage[data-grade="0"] .grade,
+    .stage[data-grade="0"] .grain {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    /* Editorial WARDROBE HUD */
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--rule);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: var(--milk);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      text-decoration: none;
+      transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+    a.pill:hover, button.pill:hover {
+      background: var(--glass-hover);
+      border-color: var(--rule-strong);
+    }
+
+    .pill--muted {
+      color: var(--alum);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+    }
+
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #9CC79A;
+      box-shadow: 0 0 8px rgba(156, 199, 154, 0.7);
+    }
+
+    /* Telemetry HUD (top-right, collapsible) */
+    .telemetry {
+      pointer-events: auto;
+      min-width: 210px;
+      border-radius: 14px;
+      background: var(--glass);
+      border: 1px solid var(--rule);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      overflow: hidden;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+    }
+
+    .telemetry__head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      background: transparent;
+      border: 0;
+      color: var(--milk);
+      font: inherit;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .telemetry__head:hover { background: rgba(245, 243, 237, 0.05); }
+
+    .telemetry__fps {
+      color: var(--sand);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .telemetry__body {
+      padding: 2px 12px 10px;
+      border-top: 1px solid rgba(245, 243, 237, 0.08);
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .telemetry[data-collapsed="1"] .telemetry__body { display: none; }
+    .telemetry__k { color: var(--alum); text-transform: uppercase; }
+    .telemetry__v { text-align: right; color: var(--milk); }
+
+    /* Bottom Control Dock */
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hint {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(245, 243, 237, 0.68);
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+
+    .dock {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      max-width: min(1060px, 100%);
+      padding: 8px 10px;
+      border-radius: 16px;
+      background: var(--glass);
+      border: 1px solid var(--rule);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .dock-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--rule);
+      margin: 0 2px;
+    }
+
+    .garment-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 8px 0 4px;
+      min-width: 196px;
+    }
+    .garment-meta__title {
+      font-family: ui-sans-serif, -apple-system, "Helvetica Neue", sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--milk);
+    }
+    .garment-meta__specs {
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      color: var(--alum);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(245, 243, 237, 0.05);
+      color: var(--sand);
+      font: inherit;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+    .btn:hover {
+      background: rgba(245, 243, 237, 0.13);
+      border-color: var(--rule);
+      color: var(--milk);
+    }
+    .btn[aria-pressed="true"],
+    .btn.is-active {
+      background: var(--milk);
+      color: var(--ink);
+      border-color: var(--milk);
+      font-weight: 600;
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    @media (max-width: 780px) {
+      .dock { padding: 7px 8px; gap: 6px; border-radius: 14px; }
+      .dock-sep { display: none; }
+      .garment-meta { min-width: auto; width: 100%; align-items: center; text-align: center; padding: 0 0 2px; }
+      .telemetry { min-width: 158px; }
+      .pill--muted { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage" data-grade="1">
+    <div class="film" id="film" data-orbit="0">
+      <img class="plate" id="plate" src="./assets/room-empty-rail.jpg" alt="WARDROBE concrete studio with empty rail" />
+      <canvas id="gl" aria-label="Interactive 3D garment rack"></canvas>
+      <div class="grade" aria-hidden="true"></div>
+      <div class="grain" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="hud-top">
+      <div class="hud-left">
+        <button type="button" class="pill" id="bSwitch25D">2.5D PBR · Instant</button>
+        <div class="pill" style="background:rgba(245,243,237,0.92);color:#0E0E10;border-color:#F5F3ED"><span class="pill-dot" style="background:#0E0E10"></span>3D Cloth · XPBD</div>
+        <button type="button" class="pill" id="bCloseRack" aria-label="Close 4D Rack">Close ×</button>
+      </div>
+
+      <aside class="telemetry" id="telemetry" data-collapsed="1">
+        <button class="telemetry__head" id="telemetryToggle" type="button" aria-expanded="false">
+          <span>Telemetry</span>
+          <span class="telemetry__fps" id="tFpsHead">-- FPS</span>
+        </button>
+        <div class="telemetry__body">
+          <span class="telemetry__k">FPS</span><span class="telemetry__v" id="tFps">--</span>
+          <span class="telemetry__k">Frame</span><span class="telemetry__v" id="tFrame">-- ms</span>
+          <span class="telemetry__k">XPBD</span><span class="telemetry__v" id="tXpbd">-- ms</span>
+          <span class="telemetry__k">Vertices</span><span class="telemetry__v" id="tVerts">--</span>
+          <span class="telemetry__k">Constraints</span><span class="telemetry__v" id="tCons">--</span>
+          <span class="telemetry__k">Draw Calls</span><span class="telemetry__v" id="tDraws">--</span>
+          <span class="telemetry__k">Mode</span><span class="telemetry__v" id="tMode">Plate 1:1</span>
+        </div>
+      </aside>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hint" id="hintText">Drag shoulders to slide &amp; clack · Swipe fabric to ripple · Tap garment to inspect</div>
+      <div class="dock" id="dock">
+        <div class="garment-meta">
+          <div class="garment-meta__title" id="gTitle">Taupe Wool Blazer</div>
+          <div class="garment-meta__specs" id="gSpecs">Wool Twill · bend 0.0045 · drag 1.65 · 1.15 kg</div>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group" id="garmentButtons" role="group" aria-label="Garments"></div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group" id="materialButtons" role="group" aria-label="Swap material"></div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group" role="group" aria-label="Actions">
+          <button class="btn is-active" id="btnWearMirror" type="button" style="font-weight:600">Wear in mirror →</button>
+          <button class="btn" id="btnGust" type="button">Air Gust</button>
+          <button class="btn" id="btnReset" type="button">Reset Rack</button>
+          <button class="btn" id="btnOrbit" type="button" aria-pressed="false">3D Orbit</button>
+          <button class="btn is-active" id="btnGrade" type="button" aria-pressed="true">Film Grade</button>
+          <button class="btn is-active" id="btnAudio" type="button" aria-pressed="true">Audio On</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createWardrobeFoley } from './wardrobe-foley.js';
+
+    // =========================================================================
+    // 1. EXACT CAMERA & RAIL CALIBRATION TO room-empty-rail.jpg (1920x1080)
+    // =========================================================================
+    const ASPECT = 16 / 9;
+    const CAM_FOV = 34; // Architectural 55mm-equivalent vertical FOV
+    const RAIL_U_MIN = 0.3990;
+    const RAIL_U_MAX = 0.7063;
+    const RAIL_V_TOP = 0.2444;
+    const RAIL_V_FLOOR = 0.8657;
+
+    const NDC_X_MIN = 2 * RAIL_U_MIN - 1;       // -0.2020
+    const NDC_X_MAX = 2 * RAIL_U_MAX - 1;       // +0.4126
+    const NDC_Y_TOP = 1 - 2 * RAIL_V_TOP;       // +0.5112
+    const NDC_Y_FLOOR = 1 - 2 * RAIL_V_FLOOR;   // -0.7314
+
+    // Physical rack height in meters = 1.85m from floor crossbar to top bar
+    const RACK_HEIGHT_M = 1.85;
+    const HALF_H = RACK_HEIGHT_M / (NDC_Y_TOP - NDC_Y_FLOOR);
+    const HALF_W = HALF_H * ASPECT;
+    const CAM_DIST = HALF_H / Math.tan(THREE.MathUtils.degToRad(CAM_FOV * 0.5));
+
+    const RAIL_X_MIN = NDC_X_MIN * HALF_W;
+    const RAIL_X_MAX = NDC_X_MAX * HALF_W;
+    const RAIL_CENTER_X = 0.5 * (RAIL_X_MIN + RAIL_X_MAX);
+    const RAIL_Y = NDC_Y_TOP * HALF_H;
+    const FLOOR_Y = NDC_Y_FLOOR * HALF_H;
+    const RAIL_MARGIN = 0.135;
+    const MIN_SPACING = 0.215;
+
+    // =========================================================================
+    // 2. MATERIAL DEFINITIONS (PBR + REAL XPBD COMPLIANCE & DRAG)
+    // =========================================================================
+    const MATERIAL_SPECS = {
+      wool: {
+        key: 'wool',
+        label: 'Wool',
+        weaveName: 'Wool Twill',
+        foley: 'wool',
+        roughness: 0.84,
+        metalness: 0.0,
+        sheen: 0.45,
+        sheenColor: 0xbfb3a6,
+        sheenRoughness: 0.68,
+        clearcoat: 0.0,
+        clearcoatRoughness: 0.6,
+        normalScale: 0.62,
+        repeat: [9, 13],
+        mass: 1.15,
+        structCompliance: 0.00008,
+        shearCompliance: 0.00055,
+        bendCompliance: 0.0045,
+        drag: 1.65,
+        airLift: 0.55,
+        gravity: 9.81,
+      },
+      silk: {
+        key: 'silk',
+        label: 'Silk',
+        weaveName: 'Fluid Silk Satin',
+        foley: 'silk',
+        roughness: 0.34,
+        metalness: 0.04,
+        sheen: 0.72,
+        sheenColor: 0x5e6370,
+        sheenRoughness: 0.32,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.28,
+        normalScale: 0.26,
+        repeat: [12, 18],
+        mass: 0.48,
+        structCompliance: 0.00018,
+        shearCompliance: 0.0024,
+        bendCompliance: 0.085,
+        drag: 2.75,
+        airLift: 1.65,
+        gravity: 8.65,
+      },
+      cotton: {
+        key: 'cotton',
+        label: 'Cotton',
+        weaveName: 'Crisp Cotton Poplin',
+        foley: 'cotton',
+        roughness: 0.78,
+        metalness: 0.0,
+        sheen: 0.25,
+        sheenColor: 0xf2eee6,
+        sheenRoughness: 0.76,
+        clearcoat: 0.0,
+        clearcoatRoughness: 0.7,
+        normalScale: 0.44,
+        repeat: [14, 20],
+        mass: 0.85,
+        structCompliance: 0.00009,
+        shearCompliance: 0.00065,
+        bendCompliance: 0.0095,
+        drag: 2.05,
+        airLift: 0.90,
+        gravity: 9.81,
+      },
+      leather: {
+        key: 'leather',
+        label: 'Leather',
+        weaveName: 'Pebbled Calfskin',
+        foley: 'leather',
+        roughness: 0.52,
+        metalness: 0.02,
+        sheen: 0.14,
+        sheenColor: 0x5d4639,
+        sheenRoughness: 0.58,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.48,
+        normalScale: 0.35,
+        repeat: [7, 10],
+        mass: 2.15,
+        structCompliance: 0.00003,
+        shearCompliance: 0.00016,
+        bendCompliance: 0.00065,
+        drag: 1.15,
+        airLift: 0.20,
+        gravity: 10.6,
+      },
+      cashmere: {
+        key: 'cashmere',
+        label: 'Cashmere',
+        weaveName: 'Brushed Cashmere Knit',
+        foley: 'wool',
+        roughness: 0.92,
+        metalness: 0.0,
+        sheen: 0.85,
+        sheenColor: 0x7e8288,
+        sheenRoughness: 0.85,
+        clearcoat: 0.0,
+        clearcoatRoughness: 0.9,
+        normalScale: 0.78,
+        repeat: [8, 12],
+        mass: 1.05,
+        structCompliance: 0.00024,
+        shearCompliance: 0.0014,
+        bendCompliance: 0.017,
+        drag: 2.45,
+        airLift: 0.72,
+        gravity: 9.4,
+      },
+    };
+
+    const GARMENT_SPECS = [
+      {
+        id: 'blazer',
+        name: 'Taupe Wool Blazer',
+        shortName: 'Blazer',
+        color: 0x8b7c6f,
+        swatch: '#8b7c6f',
+        materialKey: 'wool',
+        width: 0.45,
+        length: 0.79,
+        hangerWidth: 0.41,
+        restYaw: 0.48,
+        silhouette: 'blazer',
+      },
+      {
+        id: 'dress',
+        name: 'Obsidian Silk Dress',
+        shortName: 'Silk Dress',
+        color: 0x18191c,
+        swatch: '#26282e',
+        materialKey: 'silk',
+        width: 0.36,
+        length: 1.32,
+        hangerWidth: 0.36,
+        restYaw: 0.52,
+        silhouette: 'dress',
+      },
+      {
+        id: 'overshirt',
+        name: 'Raw-Milk Cotton Overshirt',
+        shortName: 'Overshirt',
+        color: 0xe4dfd5,
+        swatch: '#e4dfd5',
+        materialKey: 'cotton',
+        width: 0.46,
+        length: 0.77,
+        hangerWidth: 0.42,
+        restYaw: 0.46,
+        silhouette: 'overshirt',
+      },
+      {
+        id: 'leather',
+        name: 'Espresso Leather Coat',
+        shortName: 'Leather Coat',
+        color: 0x2a201b,
+        swatch: '#3a2b24',
+        materialKey: 'leather',
+        width: 0.47,
+        length: 1.04,
+        hangerWidth: 0.43,
+        restYaw: 0.50,
+        silhouette: 'coat',
+      },
+      {
+        id: 'knit',
+        name: 'Graphite Cashmere Knit',
+        shortName: 'Cashmere Knit',
+        color: 0x3b3d40,
+        swatch: '#4a4d52',
+        materialKey: 'cashmere',
+        width: 0.44,
+        length: 0.68,
+        hangerWidth: 0.40,
+        restYaw: 0.44,
+        silhouette: 'knit',
+      },
+    ];
+
+    // =========================================================================
+    // 3. PROCEDURAL 256x256 MICRO-WEAVE PBR MAPS & STUDIO TEXTURES
+    // =========================================================================
+    function hash2(x, y, seed) {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+      n = (n ^ (n >>> 13)) * 1274126177;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    }
+
+    function valueNoiseTile(u, v, period, seed) {
+      const x = u * period;
+      const y = v * period;
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = x - ix;
+      const fy = y - iy;
+      const sx = fx * fx * (3 - 2 * fx);
+      const sy = fy * fy * (3 - 2 * fy);
+      const x0 = ((ix % period) + period) % period;
+      const y0 = ((iy % period) + period) % period;
+      const x1 = (x0 + 1) % period;
+      const y1 = (y0 + 1) % period;
+      const a = hash2(x0, y0, seed);
+      const b = hash2(x1, y0, seed);
+      const c = hash2(x0, y1, seed);
+      const d = hash2(x1, y1, seed);
+      return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    }
+
+    function buildWeaveTextures(type, maxAniso) {
+      const size = 256;
+      const hField = new Float32Array(size * size);
+
+      for (let y = 0; y < size; y++) {
+        const v = y / size;
+        for (let x = 0; x < size; x++) {
+          const u = x / size;
+          let h = 0.5;
+
+          if (type === 'wool') {
+            // Diagonal 2/2 twill ribs + subtle wool slub
+            const diag = Math.sin((u * 28 + v * 28) * Math.PI * 2);
+            const cross = Math.sin((u * 56 - v * 14) * Math.PI * 2) * 0.28;
+            const fiber = valueNoiseTile(u, v, 48, 11) * 0.35 + valueNoiseTile(u, v, 16, 17) * 0.25;
+            h = 0.5 + diag * 0.24 + cross * 0.14 + (fiber - 0.3) * 0.45;
+          } else if (type === 'silk') {
+            // Ultra-fine directional warp satin sheen striations
+            const warp = Math.sin(u * 96 * Math.PI * 2) * 0.12;
+            const weft = Math.sin(v * 32 * Math.PI * 2) * 0.05;
+            const luster = valueNoiseTile(u, v, 12, 23) * 0.18;
+            h = 0.5 + warp + weft + (luster - 0.09);
+          } else if (type === 'cotton') {
+            // Crisp orthogonal plain-weave poplin grid
+            const w1 = Math.sin(u * 64 * Math.PI * 2);
+            const w2 = Math.sin(v * 64 * Math.PI * 2);
+            const checker = Math.sin((u * 32) * Math.PI * 2) * Math.sin((v * 32) * Math.PI * 2);
+            const grain = valueNoiseTile(u, v, 40, 31) * 0.18;
+            h = 0.5 + (w1 + w2) * 0.14 + checker * 0.16 + (grain - 0.09);
+          } else if (type === 'leather') {
+            // Pebbled calfskin cellular grain + soft hide crease
+            const cells = 18;
+            const gx = u * cells;
+            const gy = v * cells;
+            const ix = Math.floor(gx);
+            const iy = Math.floor(gy);
+            let minD = 9;
+            for (let oy = -1; oy <= 1; oy++) {
+              for (let ox = -1; ox <= 1; ox++) {
+                const cx = ((ix + ox) % cells + cells) % cells;
+                const cy = ((iy + oy) % cells + cells) % cells;
+                const px = ix + ox + 0.18 + 0.64 * hash2(cx, cy, 41);
+                const py = iy + oy + 0.18 + 0.64 * hash2(cx, cy, 47);
+                const d = Math.hypot(gx - px, gy - py);
+                if (d < minD) minD = d;
+              }
+            }
+            const pebble = Math.max(0, 1 - minD * 1.45);
+            const crease = valueNoiseTile(u, v, 8, 53) * 0.20;
+            h = 0.42 + pebble * 0.34 + crease * 0.16;
+          } else {
+            // Brushed cashmere V-stitch knit rib + fuzzy bouclé
+            const rib = Math.cos(u * 26 * Math.PI * 2) * 0.26;
+            const vLoop = Math.sin((v * 34 + Math.abs(((u * 26) % 1) - 0.5) * 2.2) * Math.PI * 2) * 0.22;
+            const fuzz = valueNoiseTile(u, v, 64, 61) * 0.36 + valueNoiseTile(u, v, 20, 67) * 0.24;
+            h = 0.45 + rib + vLoop + (fuzz - 0.3) * 0.55;
+          }
+
+          hField[y * size + x] = Math.min(1, Math.max(0, h));
+        }
+      }
+
+      const normCanvas = document.createElement('canvas');
+      normCanvas.width = size;
+      normCanvas.height = size;
+      const nCtx = normCanvas.getContext('2d');
+      const nImg = nCtx.createImageData(size, size);
+
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = size;
+      roughCanvas.height = size;
+      const rCtx = roughCanvas.getContext('2d');
+      const rImg = rCtx.createImageData(size, size);
+
+      const strength = type === 'silk' ? 1.6 : type === 'leather' ? 1.85 : 2.9;
+
+      for (let y = 0; y < size; y++) {
+        const ym = (y - 1 + size) & (size - 1);
+        const yp = (y + 1) & (size - 1);
+        for (let x = 0; x < size; x++) {
+          const xm = (x - 1 + size) & (size - 1);
+          const xp = (x + 1) & (size - 1);
+          const idx = y * size + x;
+          const p = idx * 4;
+
+          const tl = hField[ym * size + xm], t = hField[ym * size + x], tr = hField[ym * size + xp];
+          const l = hField[y * size + xm],                              r = hField[y * size + xp];
+          const bl = hField[yp * size + xm], b = hField[yp * size + x], br = hField[yp * size + xp];
+
+          const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+          const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+          const dz = 1.0;
+          const invLen = 1 / Math.hypot(dx, dy, dz);
+
+          nImg.data[p]     = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+          nImg.data[p + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+          nImg.data[p + 2] = Math.round(( dz * invLen * 0.5 + 0.5) * 255);
+          nImg.data[p + 3] = 255;
+
+          // Roughness micro-variation around 0.85..1.0 so material.roughness controls global target
+          const rv = Math.round((0.82 + (1 - hField[idx]) * 0.18) * 255);
+          rImg.data[p] = rImg.data[p + 1] = rImg.data[p + 2] = rv;
+          rImg.data[p + 3] = 255;
+        }
+      }
+
+      nCtx.putImageData(nImg, 0, 0);
+      rCtx.putImageData(rImg, 0, 0);
+
+      const normalMap = new THREE.CanvasTexture(normCanvas);
+      normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+      normalMap.anisotropy = maxAniso;
+
+      const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+      roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+      roughnessMap.anisotropy = maxAniso;
+
+      return { normalMap, roughnessMap };
+    }
+
+    function buildGarmentTailoringTexture(spec, maxAniso) {
+      const W = 256;
+      const H = 384;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+
+      const base = new THREE.Color(spec.color);
+      const r0 = Math.round(base.r * 255);
+      const g0 = Math.round(base.g * 255);
+      const b0 = Math.round(base.b * 255);
+      const rgb = (dr, dg, db, a = 1) => {
+        const r = Math.max(0, Math.min(255, Math.round(r0 + dr)));
+        const g = Math.max(0, Math.min(255, Math.round(g0 + dg)));
+        const b = Math.max(0, Math.min(255, Math.round(b0 + db)));
+        return a < 1 ? `rgba(${r},${g},${b},${a})` : `rgb(${r},${g},${b})`;
+      };
+
+      // Base couture garment tone + subtle vertical gravity drape & edge wrap shading
+      ctx.fillStyle = rgb(0, 0, 0);
+      ctx.fillRect(0, 0, W, H);
+
+      const vGrad = ctx.createLinearGradient(0, 0, 0, H);
+      vGrad.addColorStop(0, 'rgba(255,255,255,0.05)');
+      vGrad.addColorStop(0.35, 'rgba(255,255,255,0.02)');
+      vGrad.addColorStop(1, 'rgba(0,0,0,0.12)');
+      ctx.fillStyle = vGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      const sideGrad = ctx.createLinearGradient(0, 0, W, 0);
+      sideGrad.addColorStop(0, 'rgba(0,0,0,0.22)');
+      sideGrad.addColorStop(0.14, 'rgba(0,0,0,0)');
+      sideGrad.addColorStop(0.86, 'rgba(0,0,0,0)');
+      sideGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = sideGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      if (spec.silhouette === 'blazer') {
+        // Dark charcoal inner V-neck lining at top center
+        const neckGrad = ctx.createLinearGradient(128, 0, 128, 128);
+        neckGrad.addColorStop(0, '#191a1c');
+        neckGrad.addColorStop(0.65, '#252629');
+        neckGrad.addColorStop(1, '#1c1d1f');
+        ctx.fillStyle = neckGrad;
+        ctx.beginPath();
+        ctx.moveTo(96, 0);
+        ctx.lineTo(160, 0);
+        ctx.lineTo(131, 134);
+        ctx.lineTo(125, 134);
+        ctx.closePath();
+        ctx.fill();
+
+        // Notched lapel outer fold shadows cast onto torso
+        ctx.save();
+        ctx.fillStyle = 'rgba(20,16,13,0.34)';
+        ctx.filter = 'blur(3.5px)';
+        // Left lapel shadow
+        ctx.beginPath();
+        ctx.moveTo(96, 0);
+        ctx.lineTo(74, 62);
+        ctx.lineTo(86, 70);
+        ctx.lineTo(72, 82);
+        ctx.lineTo(123, 146);
+        ctx.lineTo(128, 134);
+        ctx.closePath();
+        ctx.fill();
+        // Right lapel shadow
+        ctx.beginPath();
+        ctx.moveTo(160, 0);
+        ctx.lineTo(182, 62);
+        ctx.lineTo(170, 70);
+        ctx.lineTo(184, 82);
+        ctx.lineTo(133, 146);
+        ctx.lineTo(128, 134);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp tailored notched lapels (subtle warm lit roll crest)
+        const drawLapel = (side) => {
+          const s = side; // -1 left, +1 right
+          const gL = ctx.createLinearGradient(128 + s * 22, 20, 128 + s * 54, 90);
+          gL.addColorStop(0, rgb(14, 12, 10, 0.96));
+          gL.addColorStop(0.7, rgb(4, 3, 2, 0.96));
+          gL.addColorStop(1, rgb(-16, -14, -12, 0.96));
+          ctx.fillStyle = gL;
+          ctx.beginPath();
+          ctx.moveTo(128 + s * 32, 0);
+          ctx.lineTo(128 + s * 48, 56);
+          ctx.lineTo(128 + s * 39, 64); // notch indent
+          ctx.lineTo(128 + s * 52, 74); // lapel peak
+          ctx.lineTo(128 + s * 3, 138);
+          ctx.lineTo(128 + s * 2, 126);
+          ctx.closePath();
+          ctx.fill();
+
+          // Fine lapel edge stitch highlight
+          ctx.strokeStyle = rgb(22, 20, 18, 0.35);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        };
+        drawLapel(-1);
+        drawLapel(1);
+
+        // Center front closure seam below V-neck
+        ctx.strokeStyle = 'rgba(26,20,16,0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(128, 132);
+        ctx.lineTo(128, H);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,248,240,0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(126.2, 134);
+        ctx.lineTo(126.2, H);
+        ctx.stroke();
+
+        // Subtle vertical sleeve/princess seams & flap pocket welts
+        for (const sx of [52, 204]) {
+          ctx.strokeStyle = 'rgba(24,18,14,0.28)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(sx, 8);
+          ctx.quadraticCurveTo(sx + (sx < 128 ? 6 : -6), 170, sx, H - 4);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,248,240,0.10)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx + (sx < 128 ? -1.5 : 1.5), 10);
+          ctx.quadraticCurveTo(sx + (sx < 128 ? 4.5 : -4.5), 170, sx + (sx < 128 ? -1.5 : 1.5), H - 4);
+          ctx.stroke();
+        }
+        // Subtle hip welt pockets
+        for (const px of [68, 152]) {
+          ctx.fillStyle = 'rgba(20,15,12,0.28)';
+          ctx.fillRect(px, 262, 36, 3);
+          ctx.fillStyle = rgb(-8, -7, -6, 0.65);
+          ctx.fillRect(px, 265, 36, 12);
+          ctx.strokeStyle = 'rgba(255,248,240,0.10)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(px, 265, 36, 12);
+        }
+
+        // 2 muted matte horn buttons
+        for (const by of [166, 224]) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(12,10,8,0.45)';
+          ctx.beginPath();
+          ctx.arc(133.5, by + 1.8, 5.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          const bGrad = ctx.createRadialGradient(131.5, by - 1.5, 0.6, 133, by, 5.6);
+          bGrad.addColorStop(0, '#5a4a3f');
+          bGrad.addColorStop(0.55, '#332923');
+          bGrad.addColorStop(1, '#1d1713');
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(133, by, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle matte rim & 4 button holes
+          ctx.strokeStyle = 'rgba(205,188,172,0.22)';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          ctx.fillStyle = '#14100d';
+          for (const [hx, hy] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
+            ctx.beginPath();
+            ctx.arc(133 + hx, by + hy, 0.65, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      } else if (spec.silhouette === 'dress') {
+        // Delicate scoop neckline depth shading
+        const scoopGrad = ctx.createRadialGradient(128, 4, 8, 128, 10, 56);
+        scoopGrad.addColorStop(0, 'rgba(3,4,6,0.95)');
+        scoopGrad.addColorStop(0.72, 'rgba(8,9,12,0.85)');
+        scoopGrad.addColorStop(1, 'rgba(24,25,28,0)');
+        ctx.fillStyle = scoopGrad;
+        ctx.beginPath();
+        ctx.ellipse(128, 4, 48, 38, 0, 0, Math.PI);
+        ctx.fill();
+
+        // Fine silk neckline facing edge highlight
+        ctx.strokeStyle = 'rgba(135,142,160,0.26)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(128, 4, 48, 38, 0, 0.1, Math.PI - 0.1);
+        ctx.stroke();
+
+        // Soft vertical bias-cut pleats radiating subtly down the maxi length
+        for (let i = 0; i < 9; i++) {
+          const t = (i + 0.5) / 9;
+          const xTop = 44 + t * 168;
+          const xBot = 14 + t * 228;
+          const pGrad = ctx.createLinearGradient(xBot - 16, 0, xBot + 16, 0);
+          pGrad.addColorStop(0, 'rgba(4,5,7,0)');
+          pGrad.addColorStop(0.32, 'rgba(4,5,7,0.52)');
+          pGrad.addColorStop(0.55, 'rgba(124,132,150,0.18)');
+          pGrad.addColorStop(1, 'rgba(4,5,7,0)');
+          ctx.strokeStyle = pGrad;
+          ctx.lineWidth = 20;
+          ctx.beginPath();
+          ctx.moveTo(xTop, 48);
+          ctx.quadraticCurveTo(0.5 * (xTop + xBot), 195, xBot, H);
+          ctx.stroke();
+        }
+
+        // Subtle bias bodice-to-waist tonal contour
+        const waistShadow = ctx.createLinearGradient(0, 96, 0, 148);
+        waistShadow.addColorStop(0, 'rgba(0,0,0,0)');
+        waistShadow.addColorStop(0.5, 'rgba(0,0,0,0.24)');
+        waistShadow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = waistShadow;
+        ctx.fillRect(0, 96, W, 52);
+      } else if (spec.silhouette === 'overshirt') {
+        // Subtle inner collar stand & spread shirt collar shading
+        ctx.fillStyle = rgb(-34, -33, -30);
+        ctx.beginPath();
+        ctx.ellipse(128, 2, 42, 24, 0, 0, Math.PI);
+        ctx.fill();
+
+        // Soft cast shadow under spread collar tips
+        ctx.save();
+        ctx.fillStyle = 'rgba(45,42,36,0.18)';
+        ctx.filter = 'blur(2.5px)';
+        ctx.beginPath();
+        ctx.moveTo(86, 0);
+        ctx.lineTo(74, 34);
+        ctx.lineTo(120, 42);
+        ctx.lineTo(128, 30);
+        ctx.lineTo(136, 42);
+        ctx.lineTo(182, 34);
+        ctx.lineTo(170, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp spread collar leaves
+        for (const s of [-1, 1]) {
+          ctx.fillStyle = rgb(7, 6, 5);
+          ctx.beginPath();
+          ctx.moveTo(128 + s * 40, 0);
+          ctx.lineTo(128 + s * 52, 28);
+          ctx.lineTo(128 + s * 8, 38);
+          ctx.lineTo(128 + s * 2, 24);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(92,86,76,0.25)';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        }
+
+        // Subtle horizontal chest yoke seam
+        ctx.strokeStyle = 'rgba(85,80,72,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(12, 74);
+        ctx.lineTo(W - 12, 74);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.moveTo(12, 75.2);
+        ctx.lineTo(W - 12, 75.2);
+        ctx.stroke();
+
+        // Clean center front placket band + twin topstitch
+        ctx.fillStyle = rgb(4, 4, 3);
+        ctx.fillRect(120, 28, 16, H - 28);
+        ctx.fillStyle = 'rgba(60,55,48,0.18)';
+        ctx.fillRect(136, 28, 2.2, H - 28);
+        ctx.strokeStyle = 'rgba(95,90,82,0.28)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(121.2, 30);
+        ctx.lineTo(121.2, H);
+        ctx.moveTo(134.8, 30);
+        ctx.lineTo(134.8, H);
+        ctx.stroke();
+
+        // Minimal tonal buttons down the placket
+        for (const by of [58, 118, 178, 238, 298]) {
+          ctx.fillStyle = 'rgba(55,50,44,0.22)';
+          ctx.beginPath();
+          ctx.arc(128.6, by + 1, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = rgb(-14, -15, -16);
+          ctx.beginPath();
+          ctx.arc(128, by, 3.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+
+        // Minimal architectural chest patch pocket (wearer's left)
+        ctx.fillStyle = 'rgba(65,60,52,0.12)';
+        ctx.fillRect(156, 106, 48, 54);
+        ctx.fillStyle = rgb(2, 2, 1);
+        ctx.fillRect(155, 104, 48, 54);
+        ctx.strokeStyle = 'rgba(92,86,78,0.24)';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(155.5, 104.5, 47, 53);
+
+        // Subtle side/sleeve vertical seams
+        for (const sx of [44, 212]) {
+          ctx.strokeStyle = 'rgba(80,74,66,0.16)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, 12);
+          ctx.lineTo(sx, H - 8);
+          ctx.stroke();
+        }
+      } else if (spec.silhouette === 'coat') {
+        // Deep dark-espresso inner neckline
+        ctx.fillStyle = '#140e0b';
+        ctx.beginPath();
+        ctx.moveTo(92, 0);
+        ctx.lineTo(164, 0);
+        ctx.lineTo(146, 114);
+        ctx.lineTo(118, 114);
+        ctx.closePath();
+        ctx.fill();
+
+        // Darker espresso architectural lapels with soft buttery fold highlight
+        ctx.save();
+        ctx.fillStyle = 'rgba(8,5,4,0.48)';
+        ctx.filter = 'blur(4px)';
+        ctx.beginPath();
+        ctx.moveTo(92, 0);
+        ctx.lineTo(66, 86);
+        ctx.lineTo(142, 128);
+        ctx.lineTo(188, 78);
+        ctx.lineTo(164, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Left & right wide espresso lapels
+        const drawCoatLapel = (pts, gx0, gx1) => {
+          const lg = ctx.createLinearGradient(gx0, 12, gx1, 95);
+          lg.addColorStop(0, rgb(-10, -8, -7));
+          lg.addColorStop(0.55, rgb(8, 6, 5));
+          lg.addColorStop(1, rgb(-16, -13, -11));
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(130,104,88,0.16)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        };
+        drawCoatLapel([[92, 0], [66, 78], [138, 122], [116, 0]], 72, 130);
+        drawCoatLapel([[164, 0], [186, 68], [146, 118], [140, 0]], 182, 142);
+
+        // Asymmetric subtle brushed-gunmetal metallic zipper line (x = 144)
+        const zipX = 144;
+        ctx.fillStyle = 'rgba(10,7,6,0.65)';
+        ctx.fillRect(zipX - 3.2, 110, 6.4, 248);
+
+        // Fine muted pewter/bronze zipper teeth ticks
+        ctx.fillStyle = 'rgba(138,126,116,0.52)';
+        for (let y = 114; y < 354; y += 3.5) {
+          ctx.fillRect(zipX - 1.5, y, 3.0, 1.5);
+        }
+        // Subtle brushed-metal zipper pull near top of track
+        ctx.fillStyle = 'rgba(156,144,132,0.72)';
+        ctx.fillRect(zipX - 2.2, 118, 4.4, 9);
+
+        // Structured waist & sleeve panel seams
+        ctx.strokeStyle = 'rgba(12,8,6,0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(16, 186);
+        ctx.lineTo(W - 16, 186);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(130,106,92,0.12)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(16, 187.5);
+        ctx.lineTo(W - 16, 187.5);
+        ctx.stroke();
+
+        for (const sx of [48, 208]) {
+          ctx.strokeStyle = 'rgba(12,8,6,0.38)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(sx, 10);
+          ctx.lineTo(sx, H - 6);
+          ctx.stroke();
+        }
+      } else {
+        // Cashmere Knit: fine vertical rib shading across torso
+        const ribs = 38;
+        const ribW = W / ribs;
+        for (let i = 0; i < ribs; i++) {
+          const x = i * ribW;
+          ctx.fillStyle = (i & 1) ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.055)';
+          ctx.fillRect(x, 0, ribW, H);
+        }
+
+        // Soft raglan / drop-shoulder knit seam lines
+        ctx.strokeStyle = 'rgba(18,19,21,0.32)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(82, 6);
+        ctx.quadraticCurveTo(60, 56, 46, 118);
+        ctx.moveTo(174, 6);
+        ctx.quadraticCurveTo(196, 56, 210, 118);
+        ctx.stroke();
+
+        // Soft ribbed crewneck collar shadow & rib band at top center
+        ctx.fillStyle = '#1d1f21';
+        ctx.beginPath();
+        ctx.ellipse(128, 2, 46, 28, 0, 0, Math.PI);
+        ctx.fill();
+
+        ctx.strokeStyle = rgb(-8, -8, -7);
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.ellipse(128, 2, 50, 32, 0, 0.06, Math.PI - 0.06);
+        ctx.stroke();
+
+        // Fine radial rib ticks along the crewneck band
+        ctx.strokeStyle = 'rgba(220,224,230,0.14)';
+        ctx.lineWidth = 1;
+        for (let a = 0.14; a <= Math.PI - 0.14; a += 0.11) {
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          ctx.beginPath();
+          ctx.moveTo(128 + ca * 44, 2 + sa * 26);
+          ctx.lineTo(128 + ca * 56, 2 + sa * 37);
+          ctx.stroke();
+        }
+
+        // Bottom hem ribbing band (y = 348..384)
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(0, 348, W, 36);
+        ctx.strokeStyle = 'rgba(15,16,18,0.42)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 348);
+        ctx.lineTo(W, 348);
+        ctx.stroke();
+
+        const hemRibs = 54;
+        const hrw = W / hemRibs;
+        for (let i = 0; i < hemRibs; i++) {
+          ctx.fillStyle = (i & 1) ? 'rgba(255,255,255,0.065)' : 'rgba(0,0,0,0.14)';
+          ctx.fillRect(i * hrw, 349, hrw, 35);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.flipY = false; // v = 0 is collar/shoulder top, v = 1 is bottom hem
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    function buildWalnutTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(256, 128);
+      for (let y = 0; y < 128; y++) {
+        const v = y / 128;
+        for (let x = 0; x < 256; x++) {
+          const u = x / 256;
+          const warp = valueNoiseTile(u, v, 6, 73) * 0.25;
+          const ring = Math.sin((v * 18 + warp * 9) * Math.PI * 2) * 0.5 + 0.5;
+          const grain = valueNoiseTile(u * 4, v, 24, 79) * 0.18;
+          const t = ring * 0.65 + grain;
+          const p = (y * 256 + x) * 4;
+          img.data[p]     = Math.round(76 + t * 56);
+          img.data[p + 1] = Math.round(47 + t * 38);
+          img.data[p + 2] = Math.round(28 + t * 24);
+          img.data[p + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function buildConcreteTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#adb2b5';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle cast concrete mottling
+      const img = ctx.getImageData(0, 0, 512, 512);
+      for (let y = 0; y < 512; y++) {
+        for (let x = 0; x < 512; x++) {
+          const n = valueNoiseTile(x / 512, y / 512, 10, 83) * 0.6 + valueNoiseTile(x / 512, y / 512, 32, 89) * 0.4;
+          const v = Math.round(156 + (n - 0.5) * 34);
+          const p = (y * 512 + x) * 4;
+          img.data[p] = v - 2;
+          img.data[p + 1] = v;
+          img.data[p + 2] = v + 2;
+          img.data[p + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      // Architectural concrete panel seam & tie-rod holes
+      ctx.strokeStyle = 'rgba(55, 58, 60, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(256, 0);
+      ctx.lineTo(256, 512);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(52, 55, 58, 0.48)';
+      for (const cx of [64, 192, 320, 448]) {
+        for (const cy of [96, 256, 416]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1.6);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function buildOakFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const planks = 8;
+      const pw = 512 / planks;
+      for (let i = 0; i < planks; i++) {
+        const shade = 0.88 + hash2(i, 3, 97) * 0.24;
+        ctx.fillStyle = `rgb(${Math.round(142 * shade)}, ${Math.round(104 * shade)}, ${Math.round(74 * shade)})`;
+        ctx.fillRect(i * pw, 0, pw, 512);
+        // Subtle oak wood grain lines
+        ctx.strokeStyle = 'rgba(58, 36, 20, 0.14)';
+        for (let s = 0; s < 14; s++) {
+          const x = i * pw + (s + 0.5) * (pw / 14);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.bezierCurveTo(x + (hash2(i, s, 101) - 0.5) * 6, 170, x - (hash2(i, s, 103) - 0.5) * 6, 340, x, 512);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(42, 26, 15, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(i * pw, 0, pw, 512);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3.5, 3.5);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 4. SCENE, RENDERER, LIGHTING, SHADOW CATCHERS & ORBIT STUDIO BOX
+    // =========================================================================
+    const stageEl = document.getElementById('stage');
+    const filmEl = document.getElementById('film');
+    const canvasEl = document.getElementById('gl');
+
+    const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const MAX_DPR = isCoarsePointer ? 1.25 : 1.75;
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas: canvasEl,
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(CAM_FOV, ASPECT, 0.1, 40);
+    camera.position.set(0, 0, CAM_DIST);
+    camera.lookAt(0, 0, 0);
+
+    // Room-extracted IBL via PMREMGenerator
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    new THREE.TextureLoader().load('./assets/room-ibl.png', (tex) => {
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const envRT = pmrem.fromEquirectangular(tex);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.92;
+      tex.dispose();
+      pmrem.dispose();
+    });
+
+    // Primary right-front daylight key light
+    const keyLight = new THREE.DirectionalLight(0xf4f8ff, 1.75);
+    keyLight.position.set(4.5, 3.2, 3.8);
+    keyLight.target.position.set(RAIL_CENTER_X, -0.05, 0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1.0;
+    keyLight.shadow.camera.far = 14.0;
+    keyLight.shadow.camera.left = -2.0;
+    keyLight.shadow.camera.right = 2.0;
+    keyLight.shadow.camera.top = 1.8;
+    keyLight.shadow.camera.bottom = -1.8;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.022;
+    keyLight.shadow.radius = 3.5;
+    scene.add(keyLight, keyLight.target);
+
+    // Warm oak floor upward bounce hemisphere
+    const hemiLight = new THREE.HemisphereLight(0xd8dad6, 0x8e6e52, 0.55);
+    scene.add(hemiLight);
+
+    // Subtle cool gallery rim separation for dark fabrics (Obsidian Silk / Espresso Leather)
+    const rimLight = new THREE.DirectionalLight(0xdbe3ee, 0.42);
+    rimLight.position.set(-3.4, 1.8, -2.6);
+    scene.add(rimLight);
+
+    // Invisible ShadowMaterial planes for Plate Mode (oak floor + concrete back wall)
+    const plateShadows = new THREE.Group();
+    const floorShadowMat = new THREE.ShadowMaterial({ opacity: 0.30 });
+    const floorShadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 5.0), floorShadowMat);
+    floorShadowPlane.rotation.x = -Math.PI / 2;
+    floorShadowPlane.position.set(RAIL_CENTER_X, FLOOR_Y, 0);
+    floorShadowPlane.receiveShadow = true;
+
+    const wallShadowMat = new THREE.ShadowMaterial({ opacity: 0.16 });
+    const wallShadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 4.2), wallShadowMat);
+    wallShadowPlane.position.set(RAIL_CENTER_X, 0.4, -1.6);
+    wallShadowPlane.receiveShadow = true;
+
+    // Invisible depth-only rail occluder so metal hook back-loops tuck cleanly behind the photo's black bar!
+    const railSpan = RAIL_X_MAX - RAIL_X_MIN;
+    const railOccluder = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0125, 0.0125, railSpan + 0.02, 12),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true })
+    );
+    railOccluder.rotation.z = Math.PI / 2;
+    railOccluder.position.set(RAIL_CENTER_X, RAIL_Y, 0);
+    railOccluder.renderOrder = -1;
+
+    plateShadows.add(floorShadowPlane, wallShadowPlane, railOccluder);
+    scene.add(plateShadows);
+
+    // 3D Concrete & Oak Studio Box + Full Matte-Black Steel Rack (visible in 3D Orbit mode)
+    const studioGroup = new THREE.Group();
+    studioGroup.visible = false;
+
+    const concreteTex = buildConcreteTexture();
+    const oakTex = buildOakFloorTexture();
+    const concreteMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.88, metalness: 0.02 });
+    const oakMat = new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.62, metalness: 0.04 });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xc8cbc9, roughness: 0.92 });
+    const steelRackMat = new THREE.MeshStandardMaterial({ color: 0x171819, roughness: 0.42, metalness: 0.72 });
+
+    const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(11, 9), oakMat);
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.set(RAIL_CENTER_X, FLOOR_Y, 0.4);
+    studioFloor.receiveShadow = true;
+
+    const studioBack = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.4), concreteMat);
+    studioBack.position.set(RAIL_CENTER_X, FLOOR_Y + 2.2, -2.0);
+    studioBack.receiveShadow = true;
+
+    const studioLeft = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), concreteMat);
+    studioLeft.rotation.y = Math.PI / 2;
+    studioLeft.position.set(RAIL_CENTER_X - 5.2, FLOOR_Y + 2.2, 0.4);
+    studioLeft.receiveShadow = true;
+
+    const studioRight = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), concreteMat);
+    studioRight.rotation.y = -Math.PI / 2;
+    studioRight.position.set(RAIL_CENTER_X + 5.2, FLOOR_Y + 2.2, 0.4);
+    studioRight.receiveShadow = true;
+
+    const studioCeil = new THREE.Mesh(new THREE.PlaneGeometry(11, 9), ceilingMat);
+    studioCeil.rotation.x = Math.PI / 2;
+    studioCeil.position.set(RAIL_CENTER_X, FLOOR_Y + 4.4, 0.4);
+
+    // Matte-black square steel rack frame matching exact photo geometry
+    const rackFrame = new THREE.Group();
+    const barThick = 0.026;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(railSpan + barThick, barThick, barThick), steelRackMat);
+    topBar.position.set(RAIL_CENTER_X, RAIL_Y, 0);
+    topBar.castShadow = true;
+
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(railSpan + barThick, barThick, barThick), steelRackMat);
+    botBar.position.set(RAIL_CENTER_X, FLOOR_Y + barThick * 0.5, 0);
+    botBar.castShadow = true;
+
+    const postH = RAIL_Y - FLOOR_Y;
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(barThick, postH, barThick), steelRackMat);
+    leftPost.position.set(RAIL_X_MIN, FLOOR_Y + postH * 0.5, 0);
+    leftPost.castShadow = true;
+
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(barThick, postH, barThick), steelRackMat);
+    rightPost.position.set(RAIL_X_MAX, FLOOR_Y + postH * 0.5, 0);
+    rightPost.castShadow = true;
+
+    const footGeo = new THREE.BoxGeometry(barThick * 1.15, barThick * 0.85, 0.52);
+    const leftFoot = new THREE.Mesh(footGeo, steelRackMat);
+    leftFoot.position.set(RAIL_X_MIN, FLOOR_Y + barThick * 0.425, 0);
+    leftFoot.castShadow = true;
+
+    const rightFoot = new THREE.Mesh(footGeo, steelRackMat);
+    rightFoot.position.set(RAIL_X_MAX, FLOOR_Y + barThick * 0.425, 0);
+    rightFoot.castShadow = true;
+
+    rackFrame.add(topBar, botBar, leftPost, rightPost, leftFoot, rightFoot);
+    studioGroup.add(studioFloor, studioBack, studioLeft, studioRight, studioCeil, rackFrame);
+    scene.add(studioGroup);
+
+    // =========================================================================
+    // 5. SHARED TEXTURE CACHE & WALNUT HANGER BUILDER
+    // =========================================================================
+    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const weaveCache = {};
+    for (const key of Object.keys(MATERIAL_SPECS)) {
+      const maps = buildWeaveTextures(key, maxAniso);
+      const rep = MATERIAL_SPECS[key].repeat;
+      maps.normalMap.repeat.set(rep[0], rep[1]);
+      maps.roughnessMap.repeat.set(rep[0], rep[1]);
+      weaveCache[key] = maps;
+    }
+
+    const walnutTex = buildWalnutTexture();
+    const walnutMat = new THREE.MeshPhysicalMaterial({
+      map: walnutTex,
+      roughness: 0.36,
+      metalness: 0.02,
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.34,
+    });
+    const hookSteelMat = new THREE.MeshStandardMaterial({
+      color: 0xb9bec2,
+      roughness: 0.28,
+      metalness: 0.88,
+    });
+
+    function createWalnutHangerMesh(hangerWidth) {
+      const group = new THREE.Group();
+      const hw = hangerWidth * 0.5;
+
+      // Arched ergonomic walnut shoulders
+      const archCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-hw, -0.148, 0.012),
+        new THREE.Vector3(-hw * 0.62, -0.108, 0.008),
+        new THREE.Vector3(-hw * 0.22, -0.084, 0.002),
+        new THREE.Vector3(0, -0.076, 0.0),
+        new THREE.Vector3(hw * 0.22, -0.084, 0.002),
+        new THREE.Vector3(hw * 0.62, -0.108, 0.008),
+        new THREE.Vector3(hw, -0.148, 0.012),
+      ]);
+      const archGeo = new THREE.TubeGeometry(archCurve, 28, 0.0105, 8, false);
+      // Flatten slightly along Z like a real tailored wooden hanger
+      archGeo.scale(1, 1.15, 0.68);
+      const archMesh = new THREE.Mesh(archGeo, walnutMat);
+      archMesh.castShadow = true;
+      archMesh.receiveShadow = true;
+      group.add(archMesh);
+
+      // Rounded wooden end caps
+      const capGeo = new THREE.SphereGeometry(0.0105, 8, 8);
+      capGeo.scale(1, 1.15, 0.68);
+      const capL = new THREE.Mesh(capGeo, walnutMat);
+      capL.position.set(-hw, -0.148, 0.012);
+      const capR = new THREE.Mesh(capGeo, walnutMat);
+      capR.position.set(hw, -0.148, 0.012);
+      group.add(capL, capR);
+
+      // Matte brushed-steel hook looping cleanly over y = 0 (exact RAIL_Y)
+      const hookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.076, 0),
+        new THREE.Vector3(0, -0.036, 0),
+        new THREE.Vector3(0, -0.014, 0.015),
+        new THREE.Vector3(0, 0.004, 0.017),
+        new THREE.Vector3(0, 0.017, 0.004),
+        new THREE.Vector3(0, 0.015, -0.015),
+        new THREE.Vector3(0, -0.004, -0.018),
+      ]);
+      const hookGeo = new THREE.TubeGeometry(hookCurve, 22, 0.0032, 7, false);
+      const hookMesh = new THREE.Mesh(hookGeo, hookSteelMat);
+      hookMesh.castShadow = true;
+      group.add(hookMesh);
+
+      // Subtle brass/steel collar ferrule
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0065, 0.014, 10), hookSteelMat);
+      ferrule.position.set(0, -0.069, 0);
+      group.add(ferrule);
+
+      return group;
+    }
+
+    // =========================================================================
+    // 6. SCULPTED COUTURE GARMENT MESH + TRUE XPBD CLOTH SOLVER
+    // =========================================================================
+    const COLS = 15;
+    const ROWS = 21;
+    const VERTS_PER_GARMENT = COLS * ROWS;
+
+    function sculptGarmentLocalPoint(spec, u, v) {
+      const absU = Math.abs(u);
+      const hw = spec.width * 0.5;
+
+      // Tailored width profile along garment height v in [0..1]
+      let wFactor = 1.0;
+      if (spec.silhouette === 'blazer') {
+        // Broad tailored shoulders, subtle waist nip at v=0.52, structured hip flare
+        const waistNip = -0.10 * Math.exp(-Math.pow((v - 0.52) / 0.24, 2));
+        const hipFlare = 0.07 * Math.pow(Math.max(0, v - 0.55) / 0.45, 1.5);
+        wFactor = 0.97 + waistNip + hipFlare;
+      } else if (spec.silhouette === 'dress') {
+        // Narrow fluid shoulder/bodice flaring into dramatic bias-cut maxi hem
+        wFactor = 0.88 - 0.12 * Math.exp(-Math.pow((v - 0.26) / 0.16, 2)) + 0.62 * Math.pow(v, 1.45);
+      } else if (spec.silhouette === 'overshirt') {
+        // Relaxed architectural boxy silhouette
+        wFactor = 0.96 + 0.06 * v;
+      } else if (spec.silhouette === 'coat') {
+        // Strong trench shoulders with slight architectural A-line sweep
+        wFactor = 0.98 + 0.12 * Math.pow(v, 1.25);
+      } else {
+        // Cashmere knit: cozy relaxed torso tapering gently at ribbed hem
+        wFactor = 0.96 + 0.05 * Math.sin(v * Math.PI) - 0.10 * Math.pow(v, 2.2);
+      }
+
+      const x = u * hw * wFactor;
+
+      // Ergonomic arched shoulder drop matching the walnut wooden hanger
+      const shoulderArch = -0.088 - 0.062 * (u * u);
+      // Subtle tailored collar/lapel scoop at center top so walnut hanger neck shows
+      const neckScope = Math.max(0, 1 - absU / 0.26) * Math.max(0, 1 - v / 0.14);
+      const neckDrop = (spec.silhouette === 'blazer' ? 0.048 : spec.silhouette === 'dress' ? 0.042 : 0.026) * neckScope;
+
+      // Hem shaping
+      let hemOffset = 0;
+      if (spec.silhouette === 'overshirt') {
+        // Curved shirttail hem
+        hemOffset = 0.036 * (1 - u * u) * Math.pow(v, 3);
+      } else if (spec.silhouette === 'dress') {
+        // Soft bias-cut undulating maxi hem
+        hemOffset = 0.018 * Math.cos(u * Math.PI * 3) * Math.pow(v, 2);
+      }
+
+      const y = shoulderArch - neckDrop - v * spec.length - hemOffset;
+
+      // Sculpted 3D torso curvature + tailored drape flutes (NOT flat sheets!)
+      const chestCurve = 0.036 * Math.cos(u * Math.PI * 0.5) * (0.45 + 0.55 * Math.sin(v * Math.PI * 0.85));
+      const sideWrap = -0.052 * Math.pow(absU, 3.2) * (0.55 + 0.45 * v);
+
+      let pleats = 0;
+      if (spec.silhouette === 'dress') {
+        pleats = 0.032 * Math.cos(u * Math.PI * 4.0) * Math.pow(v, 1.15);
+      } else if (spec.silhouette === 'blazer' || spec.silhouette === 'coat') {
+        // Subtle lapel chest fold + twin coat drape channels
+        const lapelRidge = 0.014 * Math.exp(-Math.pow((absU - 0.18) / 0.09, 2)) * (1 - v * 0.55);
+        pleats = lapelRidge + 0.016 * Math.cos(u * Math.PI * 2.5) * Math.pow(v, 1.2);
+      } else if (spec.silhouette === 'overshirt') {
+        // Center placket fold + crisp back-yoke billows
+        const placket = 0.010 * Math.exp(-Math.pow(u / 0.07, 2));
+        pleats = placket + 0.018 * Math.cos(u * Math.PI * 3.0) * Math.pow(v, 1.3);
+      } else {
+        // Soft plush knit drape
+        pleats = 0.018 * Math.cos(u * Math.PI * 2.0) * Math.pow(v, 1.1);
+      }
+
+      const z = 0.012 + chestCurve + sideWrap + pleats;
+      return [x, y, z];
+    }
+
+    function createGarmentEntity(spec, index, initialRailX) {
+      const matSpec = MATERIAL_SPECS[spec.materialKey];
+      const N = VERTS_PER_GARMENT;
+
+      const restLocal = new Float32Array(N * 3);
+      const pos = new Float32Array(N * 3);
+      const prevPos = new Float32Array(N * 3);
+      const vel = new Float32Array(N * 3);
+      const invMass = new Float32Array(N);
+      const uvs = new Float32Array(N * 2);
+      const colors = new Float32Array(N * 3);
+
+      for (let r = 0; r < ROWS; r++) {
+        const v = r / (ROWS - 1);
+        for (let c = 0; c < COLS; c++) {
+          const u = (c / (COLS - 1)) * 2 - 1;
+          const idx = r * COLS + c;
+          const [lx, ly, lz] = sculptGarmentLocalPoint(spec, u, v);
+          restLocal[idx * 3] = lx;
+          restLocal[idx * 3 + 1] = ly;
+          restLocal[idx * 3 + 2] = lz;
+
+          uvs[idx * 2] = c / (COLS - 1);
+          uvs[idx * 2 + 1] = v;
+
+          // Gentle structural AO so tailored albedo maps stay rich and never crush dark tones
+          let shade = 1.0 - 0.10 * Math.pow(Math.abs(u), 2.4) - 0.08 * Math.max(0, 1 - v / 0.18);
+          if (spec.silhouette === 'dress') {
+            shade += 0.04 * Math.cos(u * Math.PI * 4.0) * v;
+          }
+          shade = Math.min(1.03, Math.max(0.82, shade));
+          colors[idx * 3] = shade;
+          colors[idx * 3 + 1] = shade;
+          colors[idx * 3 + 2] = shade;
+
+          // Row 0 pinned tightly to hanger; Row 1 slightly heavier for tailored shoulder structure
+          if (r === 0) {
+            invMass[idx] = 0;
+          } else if (r === 1) {
+            invMass[idx] = 0.45 / matSpec.mass;
+          } else {
+            invMass[idx] = 1.0 / matSpec.mass;
+          }
+        }
+      }
+
+      // Triangle indices
+      const indices = [];
+      for (let r = 0; r < ROWS - 1; r++) {
+        for (let c = 0; c < COLS - 1; c++) {
+          const a = r * COLS + c;
+          const b = a + 1;
+          const d = a + COLS;
+          const e = d + 1;
+          // Alternating diagonal triangulation for isotropic drape
+          if ((r + c) & 1) {
+            indices.push(a, d, b, b, d, e);
+          } else {
+            indices.push(a, d, e, a, e, b);
+          }
+        }
+      }
+      const indexArr = new Uint16Array(indices);
+
+      // XPBD distance constraints: kind 0 = structural, 1 = shear, 2 = bending
+      const cA = [];
+      const cB = [];
+      const cRest = [];
+      const cKind = [];
+
+      function addConstraint(i, j, kind) {
+        if (invMass[i] === 0 && invMass[j] === 0) return;
+        const dx = restLocal[i * 3] - restLocal[j * 3];
+        const dy = restLocal[i * 3 + 1] - restLocal[j * 3 + 1];
+        const dz = restLocal[i * 3 + 2] - restLocal[j * 3 + 2];
+        const rest = Math.hypot(dx, dy, dz);
+        if (rest < 1e-5) return;
+        cA.push(i);
+        cB.push(j);
+        cRest.push(rest);
+        cKind.push(kind);
+      }
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const idx = r * COLS + c;
+          if (c + 1 < COLS) addConstraint(idx, idx + 1, 0);
+          if (r + 1 < ROWS) addConstraint(idx, idx + COLS, 0);
+          if (c + 1 < COLS && r + 1 < ROWS) {
+            addConstraint(idx, idx + COLS + 1, 1);
+            addConstraint(idx + 1, idx + COLS, 1);
+          }
+          if (c + 2 < COLS) addConstraint(idx, idx + 2, 2);
+          if (r + 2 < ROWS) addConstraint(idx, idx + COLS * 2, 2);
+        }
+      }
+
+      const numConstraints = cA.length;
+      const conA = new Int32Array(cA);
+      const conB = new Int32Array(cB);
+      const conRest = new Float32Array(cRest);
+      const conKind = new Uint8Array(cKind);
+      const conLambda = new Float32Array(numConstraints);
+
+      // Build Three.js Geometry & Physical Material
+      const geo = new THREE.BufferGeometry();
+      const posAttr = new THREE.BufferAttribute(pos, 3);
+      posAttr.setUsage(THREE.DynamicDrawUsage);
+      const normArr = new Float32Array(N * 3);
+      const normAttr = new THREE.BufferAttribute(normArr, 3);
+      normAttr.setUsage(THREE.DynamicDrawUsage);
+
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('normal', normAttr);
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(new THREE.BufferAttribute(indexArr, 1));
+
+      const tailoringMap = buildGarmentTailoringTexture(spec, maxAniso);
+
+      const meshMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: tailoringMap,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        roughness: matSpec.roughness,
+        metalness: matSpec.metalness,
+        sheen: matSpec.sheen,
+        sheenColor: new THREE.Color(matSpec.sheenColor),
+        sheenRoughness: matSpec.sheenRoughness,
+        clearcoat: matSpec.clearcoat,
+        clearcoatRoughness: matSpec.clearcoatRoughness,
+        normalScale: new THREE.Vector2(matSpec.normalScale, matSpec.normalScale),
+      });
+
+      const clothMesh = new THREE.Mesh(geo, meshMat);
+      clothMesh.castShadow = true;
+      clothMesh.receiveShadow = true;
+      clothMesh.frustumCulled = false;
+      clothMesh.userData.garmentIndex = index;
+      scene.add(clothMesh);
+
+      // Modeled walnut wooden hanger pivoting right at (railX, RAIL_Y, 0)
+      const hangerGroup = createWalnutHangerMesh(spec.hangerWidth);
+      hangerGroup.traverse((o) => {
+        if (o.isMesh) o.userData.garmentIndex = index;
+      });
+      scene.add(hangerGroup);
+
+      // Invisible enlarged hit-proxy on hanger shoulders for effortless dragging
+      const hangerHit = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.hangerWidth * 1.08, 0.22, 0.14),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hangerHit.position.set(0, -0.09, 0);
+      hangerHit.userData.garmentIndex = index;
+      hangerHit.userData.isHanger = true;
+      hangerGroup.add(hangerHit);
+
+      const entity = {
+        index,
+        spec,
+        materialKey: spec.materialKey,
+        matSpec,
+        initialRailX,
+        railX: initialRailX,
+        vx: 0,
+        prevVx: 0,
+        thetaX: 0,
+        omegaX: 0,
+        thetaY: spec.restYaw,
+        omegaY: 0,
+        thetaZ: 0,
+        omegaZ: 0,
+        targetYaw: spec.restYaw,
+        hangerGroup,
+        hangerHit,
+        clothMesh,
+        meshMat,
+        geo,
+        posAttr,
+        normAttr,
+        restLocal,
+        pos,
+        prevPos,
+        vel,
+        invMass,
+        indexArr,
+        conA,
+        conB,
+        conRest,
+        conKind,
+        conLambda,
+        numConstraints,
+        matrix: new THREE.Matrix4(),
+        euler: new THREE.Euler(0, 0, 0, 'YXZ'),
+        quat: new THREE.Quaternion(),
+        vecPos: new THREE.Vector3(),
+        vecScale: new THREE.Vector3(1, 1, 1),
+      };
+
+      applyMaterialToGarment(entity, spec.materialKey, false);
+      resetGarmentPose(entity);
+      return entity;
+    }
+
+    function applyMaterialToGarment(g, matKey, impulseFeedback = true) {
+      const m = MATERIAL_SPECS[matKey];
+      if (!m) return;
+      g.materialKey = matKey;
+      g.matSpec = m;
+
+      const maps = weaveCache[matKey];
+      g.meshMat.normalMap = maps.normalMap;
+      g.meshMat.roughnessMap = maps.roughnessMap;
+      g.meshMat.roughness = m.roughness;
+      g.meshMat.metalness = m.metalness;
+      g.meshMat.sheen = m.sheen;
+      g.meshMat.sheenColor.setHex(m.sheenColor);
+      g.meshMat.sheenRoughness = m.sheenRoughness;
+      g.meshMat.clearcoat = m.clearcoat;
+      g.meshMat.clearcoatRoughness = m.clearcoatRoughness;
+      g.meshMat.normalScale.set(m.normalScale, m.normalScale);
+      g.meshMat.needsUpdate = true;
+
+      // Update inverse masses for live XPBD physics feel
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const idx = r * COLS + c;
+          if (r === 0) g.invMass[idx] = 0;
+          else if (r === 1) g.invMass[idx] = 0.45 / m.mass;
+          else g.invMass[idx] = 1.0 / m.mass;
+        }
+      }
+
+      if (impulseFeedback) {
+        // Gentle micro-puff so the new material's physics behavior is immediately visible
+        for (let r = 2; r < ROWS; r++) {
+          const w = r / (ROWS - 1);
+          for (let c = 0; c < COLS; c++) {
+            const idx = (r * COLS + c) * 3;
+            g.vel[idx] += 0.45 * w * m.airLift;
+            g.vel[idx + 2] += (0.55 + 0.3 * Math.sin(c * 0.7)) * w * m.airLift;
+          }
+        }
+        g.omegaX += 0.45;
+      }
+    }
+
+    function updateHangerTransform(g) {
+      g.euler.set(g.thetaX, g.thetaY, g.thetaZ, 'YXZ');
+      g.quat.setFromEuler(g.euler);
+      g.vecPos.set(g.railX, RAIL_Y, 0);
+      g.matrix.compose(g.vecPos, g.quat, g.vecScale);
+      g.hangerGroup.position.copy(g.vecPos);
+      g.hangerGroup.quaternion.copy(g.quat);
+    }
+
+    function resetGarmentPose(g) {
+      g.railX = g.initialRailX;
+      g.vx = 0;
+      g.prevVx = 0;
+      g.thetaX = 0;
+      g.omegaX = 0;
+      g.thetaY = g.spec.restYaw;
+      g.omegaY = 0;
+      g.thetaZ = 0;
+      g.omegaZ = 0;
+      updateHangerTransform(g);
+
+      const m = g.matrix.elements;
+      for (let i = 0; i < VERTS_PER_GARMENT; i++) {
+        const i3 = i * 3;
+        const lx = g.restLocal[i3];
+        const ly = g.restLocal[i3 + 1];
+        const lz = g.restLocal[i3 + 2];
+        const wx = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+        const wy = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+        const wz = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+        g.pos[i3] = g.prevPos[i3] = wx;
+        g.pos[i3 + 1] = g.prevPos[i3 + 1] = wy;
+        g.pos[i3 + 2] = g.prevPos[i3 + 2] = wz;
+        g.vel[i3] = g.vel[i3 + 1] = g.vel[i3 + 2] = 0;
+      }
+      recomputeSmoothNormals(g);
+      g.posAttr.needsUpdate = true;
+      g.normAttr.needsUpdate = true;
+    }
+
+    function recomputeSmoothNormals(g) {
+      const pos = g.pos;
+      const norm = g.normAttr.array;
+      const idx = g.indexArr;
+      norm.fill(0);
+
+      for (let t = 0; t < idx.length; t += 3) {
+        const i0 = idx[t] * 3;
+        const i1 = idx[t + 1] * 3;
+        const i2 = idx[t + 2] * 3;
+
+        const e1x = pos[i1] - pos[i0];
+        const e1y = pos[i1 + 1] - pos[i0 + 1];
+        const e1z = pos[i1 + 2] - pos[i0 + 2];
+
+        const e2x = pos[i2] - pos[i0];
+        const e2y = pos[i2 + 1] - pos[i0 + 1];
+        const e2z = pos[i2 + 2] - pos[i0 + 2];
+
+        const nx = e1y * e2z - e1z * e2y;
+        const ny = e1z * e2x - e1x * e2z;
+        const nz = e1x * e2y - e1y * e2x;
+
+        norm[i0] += nx; norm[i0 + 1] += ny; norm[i0 + 2] += nz;
+        norm[i1] += nx; norm[i1 + 1] += ny; norm[i1 + 2] += nz;
+        norm[i2] += nx; norm[i2 + 1] += ny; norm[i2 + 2] += nz;
+      }
+
+      for (let i = 0; i < norm.length; i += 3) {
+        const len = Math.hypot(norm[i], norm[i + 1], norm[i + 2]) || 1;
+        norm[i] /= len;
+        norm[i + 1] /= len;
+        norm[i + 2] /= len;
+      }
+    }
+
+    // Spawn all 5 luxury garments evenly spaced inside the center matte-black rail
+    const garments = [];
+    const usableStart = RAIL_X_MIN + RAIL_MARGIN + 0.04;
+    const usableEnd = RAIL_X_MAX - RAIL_MARGIN - 0.04;
+    for (let i = 0; i < GARMENT_SPECS.length; i++) {
+      const frac = i / (GARMENT_SPECS.length - 1);
+      const rx = usableStart + frac * (usableEnd - usableStart);
+      garments.push(createGarmentEntity(GARMENT_SPECS[i], i, rx));
+    }
+
+    const TOTAL_VERTICES = garments.length * VERTS_PER_GARMENT;
+    const TOTAL_CONSTRAINTS = garments.reduce((acc, g) => acc + g.numConstraints, 0);
+
+    // =========================================================================
+    // 7. FOLEY ENGINE + INTERACTION STATE + WIND GUST
+    // =========================================================================
+    const foley = createWardrobeFoley();
+    let selectedIndex = 0;
+
+    function railXToPan(x) {
+      return Math.max(-0.85, Math.min(0.85, ((x - RAIL_CENTER_X) / (railSpan * 0.5)) * 0.85));
+    }
+
+    // Traveling gallery wind gust wave
+    const gustState = { active: false, time: 0, strength: 1, dir: 1 };
+
+    function triggerGust(strength = 1, dir = 1) {
+      gustState.active = true;
+      gustState.time = 0;
+      gustState.strength = strength;
+      gustState.dir = dir >= 0 ? 1 : -1;
+      foley.playLiftWhoosh(gustState.dir, 0);
+    }
+
+    function triggerSwipe(dir = 1) {
+      const d = dir >= 0 ? 1 : -1;
+      foley.playLiftWhoosh(d, d * 0.25);
+      for (let i = 0; i < garments.length; i++) {
+        const g = garments[i];
+        const delayFactor = d > 0 ? i : garments.length - 1 - i;
+        setTimeout(() => {
+          g.vx += d * (1.25 + 0.25 * (1 / g.matSpec.mass));
+          g.omegaZ -= d * 1.15;
+          g.omegaY += d * 1.4;
+          g.omegaX += 0.65;
+          for (let r = 2; r < ROWS; r++) {
+            const w = r / (ROWS - 1);
+            for (let c = 0; c < COLS; c++) {
+              const i3 = (r * COLS + c) * 3;
+              g.vel[i3] += d * (2.6 * w * (0.45 + 0.55 * g.matSpec.airLift));
+              g.vel[i3 + 2] += (1.1 + 0.5 * Math.sin(c * 0.6)) * w * g.matSpec.airLift;
+            }
+          }
+          foley.playFabricRustle(g.matSpec.foley, 0.68, railXToPan(g.railX));
+        }, delayFactor * 70);
+      }
+    }
+
+    // =========================================================================
+    // 8. DUAL-COUPLED PHYSICS STEPPER (HANGER RIGID BODIES + XPBD CLOTH)
+    // =========================================================================
+    const SUBSTEPS = 4;
+    const CONSTRAINT_ITERS = 2;
+    let simTime = 0;
+    let lastXpbdMs = 0;
+
+    // Active pointer interaction targets
+    const drag = {
+      mode: 'none', // 'none' | 'hanger' | 'cloth' | 'swipe' | 'orbit'
+      garmentIndex: -1,
+      pointerId: -1,
+      downX: 0,
+      downY: 0,
+      lastX: 0,
+      lastY: 0,
+      downTime: 0,
+      targetRailX: 0,
+      grabOffsetX: 0,
+      clothAnchorVert: -1,
+      clothWorldTarget: new THREE.Vector3(),
+      clothPlane: new THREE.Plane(),
+    };
+
+    function stepPhysics(rawDt) {
+      const t0 = performance.now();
+      const dt = Math.min(rawDt, 1 / 30);
+      const subDt = dt / SUBSTEPS;
+      const invSubDt = 1 / subDt;
+      const invSubDtSq = invSubDt * invSubDt;
+
+      // Update gust wave clock
+      if (gustState.active) {
+        gustState.time += dt;
+        if (gustState.time > 2.1) gustState.active = false;
+      }
+
+      const railMin = RAIL_X_MIN + RAIL_MARGIN;
+      const railMax = RAIL_X_MAX - RAIL_MARGIN;
+
+      for (let step = 0; step < SUBSTEPS; step++) {
+        simTime += subDt;
+
+        // --- A. Hanger & Rail Rigid-Body Dynamics ---
+        for (let i = 0; i < garments.length; i++) {
+          const g = garments[i];
+          g.prevVx = g.vx;
+
+          if (drag.mode === 'hanger' && drag.garmentIndex === i) {
+            const err = drag.targetRailX - g.railX;
+            const springF = err * 160 - g.vx * 18;
+            g.vx += springF * subDt;
+          } else {
+            // Brushed steel rail damping
+            g.vx *= Math.exp(-5.4 * subDt);
+          }
+
+          g.railX += g.vx * subDt;
+
+          // Rail end-stop bounce
+          if (g.railX < railMin) {
+            g.railX = railMin;
+            if (g.vx < -0.15) {
+              foley.playHangerClack(Math.min(1, Math.abs(g.vx) * 0.45), railXToPan(g.railX));
+              g.omegaZ += g.vx * 1.1;
+            }
+            g.vx = -g.vx * 0.28;
+          } else if (g.railX > railMax) {
+            g.railX = railMax;
+            if (g.vx > 0.15) {
+              foley.playHangerClack(Math.min(1, Math.abs(g.vx) * 0.45), railXToPan(g.railX));
+              g.omegaZ += g.vx * 1.1;
+            }
+            g.vx = -g.vx * 0.28;
+          }
+
+          // Horizontal rail acceleration couples into roll pendulum swing
+          const ax = (g.vx - g.prevVx) * invSubDt;
+          const clampedAx = Math.max(-22, Math.min(22, ax));
+
+          // Angular pendulum & yaw springs
+          const kRoll = 26.0;
+          const dRoll = 3.2;
+          const alphaZ = -kRoll * g.thetaZ - dRoll * g.omegaZ - clampedAx * 0.28;
+          g.omegaZ += alphaZ * subDt;
+          g.thetaZ = Math.max(-0.52, Math.min(0.52, g.thetaZ + g.omegaZ * subDt));
+
+          const kPitch = 22.0;
+          const dPitch = 3.0;
+          const alphaX = -kPitch * g.thetaX - dPitch * g.omegaX;
+          g.omegaX += alphaX * subDt;
+          g.thetaX = Math.max(-0.48, Math.min(0.48, g.thetaX + g.omegaX * subDt));
+
+          g.targetYaw = (i === selectedIndex ? 0.16 : g.spec.restYaw);
+          const kYaw = 10.5;
+          const dYaw = 2.6;
+          const alphaY = -kYaw * (g.thetaY - g.targetYaw) - dYaw * g.omegaY;
+          g.omegaY += alphaY * subDt;
+          g.thetaY += g.omegaY * subDt;
+        }
+
+        // --- B. Hanger-to-Hanger Momentum Transfer & Clack Collisions ---
+        for (let pass = 0; pass < 4; pass++) {
+          const forward = (pass & 1) === 0;
+          const start = forward ? 0 : garments.length - 2;
+          const end = forward ? garments.length - 1 : -1;
+          const stepIdx = forward ? 1 : -1;
+          for (let i = start; i !== end; i += stepIdx) {
+            const a = garments[i];
+            const b = garments[i + 1];
+            const gap = b.railX - a.railX;
+            if (gap < MIN_SPACING) {
+              const overlap = MIN_SPACING - gap;
+              const dragA = drag.mode === 'hanger' && drag.garmentIndex === i;
+              const dragB = drag.mode === 'hanger' && drag.garmentIndex === i + 1;
+
+              if (dragA) {
+                b.railX += overlap;
+              } else if (dragB) {
+                a.railX -= overlap;
+              } else {
+                a.railX -= overlap * 0.5;
+                b.railX += overlap * 0.5;
+              }
+
+              // Clamp after push
+              a.railX = Math.max(railMin, Math.min(railMax, a.railX));
+              b.railX = Math.max(railMin, Math.min(railMax, b.railX));
+
+              const relV = a.vx - b.vx;
+              if (relV > 0.04) {
+                const mA = a.matSpec.mass + 0.5;
+                const mB = b.matSpec.mass + 0.5;
+                const restitution = 0.36;
+                const impulse = ((1 + restitution) * relV) / (1 / mA + 1 / mB);
+                if (!dragA) a.vx -= impulse / mA;
+                if (!dragB) b.vx += impulse / mB;
+
+                const swingKick = Math.min(1.6, relV * 0.85);
+                a.omegaZ += swingKick * 0.55;
+                b.omegaZ -= swingKick * 0.72;
+                a.omegaY -= swingKick * 0.65;
+                b.omegaY += swingKick * 0.75;
+
+                if (pass === 0 && relV > 0.16) {
+                  foley.playHangerClack(Math.min(1, relV * 0.42), railXToPan(0.5 * (a.railX + b.railX)));
+                }
+              }
+            }
+          }
+        }
+
+        // --- C. Per-Vertex XPBD Cloth Integration & Constraints ---
+        for (let gi = 0; gi < garments.length; gi++) {
+          const g = garments[gi];
+          updateHangerTransform(g);
+
+          const m = g.matrix.elements;
+          const pos = g.pos;
+          const prevPos = g.prevPos;
+          const vel = g.vel;
+          const invMass = g.invMass;
+          const restLocal = g.restLocal;
+          const mat = g.matSpec;
+
+          const dragDecay = Math.exp(-mat.drag * subDt);
+          const grav = -mat.gravity;
+
+          // Traveling gust force for this garment's railX
+          let gustFx = 0;
+          let gustFz = 0;
+          if (gustState.active) {
+            const waveX = (gustState.dir > 0 ? RAIL_X_MIN - 0.6 : RAIL_X_MAX + 0.6) + gustState.dir * gustState.time * 2.35;
+            const dist = g.railX - waveX;
+            const env = Math.exp(-(dist * dist) / 0.24) * gustState.strength;
+            gustFx = gustState.dir * env * 8.2 * mat.airLift;
+            gustFz = env * 3.8 * mat.airLift;
+            if (step === 0 && env > 0.55) {
+              g.omegaZ -= gustState.dir * env * 0.08;
+              g.omegaX += env * 0.06;
+              foley.playFabricRustle(mat.foley, Math.min(0.8, env * 0.7), railXToPan(g.railX));
+            }
+          }
+
+          // 1. Predict vertex positions
+          for (let i = 0; i < VERTS_PER_GARMENT; i++) {
+            const i3 = i * 3;
+            const w = invMass[i];
+
+            prevPos[i3] = pos[i3];
+            prevPos[i3 + 1] = pos[i3 + 1];
+            prevPos[i3 + 2] = pos[i3 + 2];
+
+            if (w === 0) {
+              // Top shoulder row strictly pinned to wooden hanger world transform
+              const lx = restLocal[i3];
+              const ly = restLocal[i3 + 1];
+              const lz = restLocal[i3 + 2];
+              pos[i3]     = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+              pos[i3 + 1] = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+              pos[i3 + 2] = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+              vel[i3]     = (pos[i3] - prevPos[i3]) * invSubDt;
+              vel[i3 + 1] = (pos[i3 + 1] - prevPos[i3 + 1]) * invSubDt;
+              vel[i3 + 2] = (pos[i3 + 2] - prevPos[i3 + 2]) * invSubDt;
+              continue;
+            }
+
+            // Gentle gallery HVAC micro-air current (keeps Silk breathing while Leather stays statuesque)
+            const phase = simTime * 1.6 + pos[i3] * 2.4 + pos[i3 + 1] * 1.9 + gi * 1.1;
+            const airX = (Math.sin(phase) * 0.14 + Math.cos(phase * 0.63) * 0.08) * mat.airLift + gustFx;
+            const airZ = (Math.cos(phase * 1.15) * 0.16) * mat.airLift + gustFz;
+
+            let vx = (vel[i3] + airX * subDt) * dragDecay;
+            let vy = (vel[i3 + 1] + grav * subDt) * dragDecay;
+            let vz = (vel[i3 + 2] + airZ * subDt) * dragDecay;
+
+            // Active tactile cloth grab pulls a soft Gaussian neighborhood around the grabbed vertex
+            if (drag.mode === 'cloth' && drag.garmentIndex === gi && drag.clothAnchorVert >= 0) {
+              const a3 = drag.clothAnchorVert * 3;
+              const d2 =
+                (pos[i3] - pos[a3]) ** 2 +
+                (pos[i3 + 1] - pos[a3 + 1]) ** 2 +
+                (pos[i3 + 2] - pos[a3 + 2]) ** 2;
+              if (d2 < 0.055) {
+                const influence = Math.exp(-d2 / 0.014);
+                vx += (drag.clothWorldTarget.x - pos[i3]) * 52 * influence * subDt;
+                vy += (drag.clothWorldTarget.y - pos[i3 + 1]) * 52 * influence * subDt;
+                vz += (drag.clothWorldTarget.z - pos[i3 + 2]) * 52 * influence * subDt;
+              }
+            }
+
+            pos[i3] += vx * subDt;
+            pos[i3 + 1] += vy * subDt;
+            pos[i3 + 2] += vz * subDt;
+          }
+
+          // 2. Real XPBD Distance Constraint Solver (structural + shear + bending)
+          const conA = g.conA;
+          const conB = g.conB;
+          const conRest = g.conRest;
+          const conKind = g.conKind;
+          const conLambda = g.conLambda;
+          conLambda.fill(0);
+
+          const alphaStruct = mat.structCompliance * invSubDtSq;
+          const alphaShear = mat.shearCompliance * invSubDtSq;
+          const alphaBend = mat.bendCompliance * invSubDtSq;
+
+          for (let iter = 0; iter < CONSTRAINT_ITERS; iter++) {
+            for (let ci = 0; ci < g.numConstraints; ci++) {
+              const a = conA[ci];
+              const b = conB[ci];
+              const wA = invMass[a];
+              const wB = invMass[b];
+              const wSum = wA + wB;
+              if (wSum === 0) continue;
+
+              const a3 = a * 3;
+              const b3 = b * 3;
+              const dx = pos[a3] - pos[b3];
+              const dy = pos[a3 + 1] - pos[b3 + 1];
+              const dz = pos[a3 + 2] - pos[b3 + 2];
+              const dist = Math.hypot(dx, dy, dz);
+              if (dist < 1e-6) continue;
+
+              const C = dist - conRest[ci];
+              const kind = conKind[ci];
+              const alpha = kind === 0 ? alphaStruct : kind === 1 ? alphaShear : alphaBend;
+
+              const dLambda = (-C - alpha * conLambda[ci]) / (wSum + alpha);
+              conLambda[ci] += dLambda;
+
+              const corr = dLambda / dist;
+              if (wA > 0) {
+                const sA = wA * corr;
+                pos[a3] += dx * sA;
+                pos[a3 + 1] += dy * sA;
+                pos[a3 + 2] += dz * sA;
+              }
+              if (wB > 0) {
+                const sB = wB * corr;
+                pos[b3] -= dx * sB;
+                pos[b3 + 1] -= dy * sB;
+                pos[b3 + 2] -= dz * sB;
+              }
+            }
+          }
+
+          // 3. Floor/wall collision + velocity update + cloth-to-hanger reaction torque
+          let reactVx = 0;
+          let reactVz = 0;
+          const lowerStart = Math.floor(ROWS * 0.45) * COLS;
+          let lowerCount = 0;
+
+          for (let i = 0; i < VERTS_PER_GARMENT; i++) {
+            if (invMass[i] === 0) continue;
+            const i3 = i * 3;
+
+            if (pos[i3 + 1] < FLOOR_Y + 0.024) {
+              pos[i3 + 1] = FLOOR_Y + 0.024;
+            }
+            if (pos[i3 + 2] < -1.48) {
+              pos[i3 + 2] = -1.48;
+            }
+
+            let nvx = (pos[i3] - prevPos[i3]) * invSubDt;
+            let nvy = (pos[i3 + 1] - prevPos[i3 + 1]) * invSubDt;
+            let nvz = (pos[i3 + 2] - prevPos[i3 + 2]) * invSubDt;
+
+            // Speed safety clamp prevents numerical spikes on fast touch flicks
+            const spdSq = nvx * nvx + nvy * nvy + nvz * nvz;
+            if (spdSq > 196) {
+              const s = 14 / Math.sqrt(spdSq);
+              nvx *= s; nvy *= s; nvz *= s;
+            }
+
+            vel[i3] = nvx;
+            vel[i3 + 1] = nvy;
+            vel[i3 + 2] = nvz;
+
+            if (i >= lowerStart) {
+              reactVx += nvx;
+              reactVz += nvz;
+              lowerCount++;
+            }
+          }
+
+          // Feed subtle cloth momentum back into the wooden hanger swing
+          if (lowerCount > 0) {
+            g.omegaZ += (reactVx / lowerCount) * 0.08 * subDt;
+            g.omegaX -= (reactVz / lowerCount) * 0.09 * subDt;
+            if (drag.mode === 'cloth' && drag.garmentIndex === gi) {
+              g.vx += (reactVx / lowerCount) * 0.55 * subDt;
+            }
+          }
+        }
+      }
+
+      // Rail slide foley & dynamic grain speed cue
+      let maxSlideSpeed = 0;
+      let slidePan = 0;
+      for (let i = 0; i < garments.length; i++) {
+        const av = Math.abs(garments[i].vx);
+        if (av > maxSlideSpeed) {
+          maxSlideSpeed = av;
+          slidePan = railXToPan(garments[i].railX);
+        }
+        recomputeSmoothNormals(garments[i]);
+        garments[i].posAttr.needsUpdate = true;
+        garments[i].normAttr.needsUpdate = true;
+      }
+
+      if (maxSlideSpeed > 0.24) {
+        foley.playHangerSlide(Math.min(1, maxSlideSpeed * 0.52), slidePan);
+      }
+      document.documentElement.style.setProperty('--speed', Math.min(1, maxSlideSpeed * 0.45).toFixed(3));
+
+      lastXpbdMs = performance.now() - t0;
+    }
+
+    // =========================================================================
+    // 9. POINTER / TOUCH CONTROLS + 3D ORBIT CAMERA CONTROLLER
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const railPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const tmpHit = new THREE.Vector3();
+
+    const orbit = {
+      enabled: false,
+      blend: 0,
+      azimuth: 0.34,
+      polar: 1.48,
+      radius: 3.15,
+      targetAzimuth: 0.34,
+      targetPolar: 1.48,
+      targetRadius: 3.15,
+      targetCenter: new THREE.Vector3(RAIL_CENTER_X, (RAIL_Y + FLOOR_Y) * 0.5 + 0.08, 0),
+    };
+
+    const plateCamPos = new THREE.Vector3(0, 0, CAM_DIST);
+    const plateCamLook = new THREE.Vector3(0, 0, 0);
+    const curCamLook = new THREE.Vector3(0, 0, 0);
+    const desiredCamPos = new THREE.Vector3();
+
+    function getPointerNdc(clientX, clientY) {
+      const rect = canvasEl.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      return pointerNdc;
+    }
+
+    function raycastGarments(clientX, clientY) {
+      getPointerNdc(clientX, clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const targets = [];
+      for (let i = 0; i < garments.length; i++) {
+        targets.push(garments[i].hangerHit, garments[i].clothMesh);
+      }
+      const hits = raycaster.intersectObjects(targets, false);
+      return hits.length ? hits[0] : null;
+    }
+
+    function applyAerodynamicBrush(worldPt, velX, velY, strengthScale = 1.0) {
+      const radiusSq = 0.24 * 0.24;
+      let brushedAny = -1;
+
+      for (let gi = 0; gi < garments.length; gi++) {
+        const g = garments[gi];
+        const pos = g.pos;
+        const vel = g.vel;
+        const lift = 0.42 + 0.58 * g.matSpec.airLift;
+        let hitCount = 0;
+
+        for (let i = COLS; i < VERTS_PER_GARMENT; i++) {
+          const i3 = i * 3;
+          const dx = pos[i3] - worldPt.x;
+          const dy = pos[i3 + 1] - worldPt.y;
+          const dz = (pos[i3 + 2] - worldPt.z) * 0.55;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < radiusSq) {
+            const w = (1 - d2 / radiusSq) * strengthScale * lift;
+            vel[i3] += velX * w * 1.45;
+            vel[i3 + 1] += velY * w * 0.7;
+            vel[i3 + 2] += (Math.abs(velX) * 0.55 + 0.35) * w;
+            hitCount++;
+          }
+        }
+
+        if (hitCount > 3) {
+          g.omegaZ -= velX * 0.14 * strengthScale;
+          g.omegaY += velX * 0.22 * strengthScale;
+          g.vx += velX * 0.11 * strengthScale;
+          brushedAny = gi;
+        }
+      }
+
+      if (brushedAny >= 0 && strengthScale > 0.4) {
+        const g = garments[brushedAny];
+        foley.playFabricRustle(g.matSpec.foley, Math.min(0.9, Math.hypot(velX, velY) * 0.28), railXToPan(g.railX));
+      }
+    }
+
+    function findNearestClothVertex(g, worldPt) {
+      let best = -1;
+      let bestD2 = Infinity;
+      const pos = g.pos;
+      for (let i = COLS; i < VERTS_PER_GARMENT; i++) {
+        const i3 = i * 3;
+        const d2 =
+          (pos[i3] - worldPt.x) ** 2 +
+          (pos[i3 + 1] - worldPt.y) ** 2 +
+          (pos[i3 + 2] - worldPt.z) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = i;
+        }
+      }
+      return best;
+    }
+
+    canvasEl.addEventListener('pointerdown', (e) => {
+      foley.unlock();
+      canvasEl.setPointerCapture(e.pointerId);
+      drag.pointerId = e.pointerId;
+      drag.downX = drag.lastX = e.clientX;
+      drag.downY = drag.lastY = e.clientY;
+      drag.downTime = performance.now();
+
+      const hit = raycastGarments(e.clientX, e.clientY);
+      if (hit) {
+        const gi = hit.object.userData.garmentIndex;
+        const g = garments[gi];
+        drag.garmentIndex = gi;
+
+        // Upper 36% of garment or hanger grabs & slides along the rail
+        const upperThresholdY = RAIL_Y - Math.max(0.28, g.spec.length * 0.36);
+        if (hit.object.userData.isHanger || hit.point.y >= upperThresholdY) {
+          drag.mode = 'hanger';
+          raycaster.ray.intersectPlane(railPlane, tmpHit);
+          drag.grabOffsetX = g.railX - tmpHit.x;
+          drag.targetRailX = g.railX;
+          foley.playHangerSlide(0.32, railXToPan(g.railX));
+        } else {
+          drag.mode = 'cloth';
+          drag.clothAnchorVert = findNearestClothVertex(g, hit.point);
+          drag.clothWorldTarget.copy(hit.point);
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          drag.clothPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
+          foley.playFabricRustle(g.matSpec.foley, 0.45, railXToPan(g.railX));
+        }
+      } else {
+        drag.garmentIndex = -1;
+        drag.mode = orbit.enabled ? 'orbit' : 'swipe';
+      }
+    });
+
+    canvasEl.addEventListener('pointermove', (e) => {
+      const dxPx = e.clientX - drag.lastX;
+      const dyPx = e.clientY - drag.lastY;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
+
+      getPointerNdc(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      if (drag.mode === 'hanger' && drag.garmentIndex >= 0) {
+        if (raycaster.ray.intersectPlane(railPlane, tmpHit)) {
+          const minForIdx = RAIL_X_MIN + RAIL_MARGIN + drag.garmentIndex * MIN_SPACING;
+          const maxForIdx = RAIL_X_MAX - RAIL_MARGIN - (garments.length - 1 - drag.garmentIndex) * MIN_SPACING;
+          drag.targetRailX = Math.max(minForIdx, Math.min(maxForIdx, tmpHit.x + drag.grabOffsetX));
+        }
+      } else if (drag.mode === 'cloth' && drag.garmentIndex >= 0) {
+        if (raycaster.ray.intersectPlane(drag.clothPlane, tmpHit)) {
+          drag.clothWorldTarget.copy(tmpHit);
+          const g = garments[drag.garmentIndex];
+          const spd = Math.hypot(dxPx, dyPx);
+          if (spd > 6) {
+            foley.playFabricRustle(g.matSpec.foley, Math.min(0.85, spd * 0.03), railXToPan(g.railX));
+          }
+        }
+      } else if (drag.mode === 'swipe') {
+        if (raycaster.ray.intersectPlane(railPlane, tmpHit)) {
+          const vx = Math.max(-4.5, Math.min(4.5, dxPx * 0.095));
+          const vy = Math.max(-3.5, Math.min(3.5, -dyPx * 0.075));
+          if (Math.hypot(vx, vy) > 0.25) {
+            applyAerodynamicBrush(tmpHit, vx, vy, 1.0);
+          }
+        }
+      } else if (drag.mode === 'orbit') {
+        orbit.targetAzimuth -= dxPx * 0.0075;
+        orbit.targetPolar = Math.max(0.55, Math.min(1.88, orbit.targetPolar - dyPx * 0.0055));
+      } else if (e.pointerType === 'mouse') {
+        // Gentle hover air-wake when gliding cursor across garments without pressing
+        const spd = Math.hypot(dxPx, dyPx);
+        if (spd > 10 && raycaster.ray.intersectPlane(railPlane, tmpHit)) {
+          const vx = Math.max(-2.0, Math.min(2.0, dxPx * 0.035));
+          const vy = Math.max(-1.5, Math.min(1.5, -dyPx * 0.025));
+          applyAerodynamicBrush(tmpHit, vx, vy, 0.22);
+        }
+      }
+    });
+
+    function endPointer(e) {
+      if (drag.pointerId !== e.pointerId) return;
+      const travel = Math.hypot(e.clientX - drag.downX, e.clientY - drag.downY);
+      const elapsed = performance.now() - drag.downTime;
+
+      // Tap / Click selects garment in HUD
+      if (travel < 9 && elapsed < 280 && drag.garmentIndex >= 0) {
+        selectGarment(drag.garmentIndex, true);
+      }
+
+      if (canvasEl.hasPointerCapture(e.pointerId)) {
+        canvasEl.releasePointerCapture(e.pointerId);
+      }
+      drag.mode = 'none';
+      drag.garmentIndex = -1;
+      drag.pointerId = -1;
+      drag.clothAnchorVert = -1;
+    }
+
+    canvasEl.addEventListener('pointerup', endPointer);
+    canvasEl.addEventListener('pointercancel', endPointer);
+
+    canvasEl.addEventListener('wheel', (e) => {
+      if (!orbit.enabled) return;
+      e.preventDefault();
+      orbit.targetRadius = Math.max(1.8, Math.min(6.2, orbit.targetRadius + e.deltaY * 0.0028));
+    }, { passive: false });
+
+    // =========================================================================
+    // 10. RESPONSIVE 16:9 .FILM COVER FRAMING
+    // =========================================================================
+    function layoutFilm() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let w = vw;
+      let h = w / ASPECT;
+      if (h < vh) {
+        h = vh;
+        w = h * ASPECT;
+      }
+      filmEl.style.width = `${Math.ceil(w)}px`;
+      filmEl.style.height = `${Math.ceil(h)}px`;
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+      renderer.setSize(Math.ceil(w), Math.ceil(h), false);
+      camera.aspect = ASPECT;
+      camera.updateProjectionMatrix();
+    }
+
+    window.addEventListener('resize', layoutFilm);
+    layoutFilm();
+
+    // =========================================================================
+    // 11. MINIMALIST EDITORIAL HUD WIRING
+    // =========================================================================
+    const garmentButtonsEl = document.getElementById('garmentButtons');
+    const materialButtonsEl = document.getElementById('materialButtons');
+    const gTitleEl = document.getElementById('gTitle');
+    const gSpecsEl = document.getElementById('gSpecs');
+    const hintTextEl = document.getElementById('hintText');
+    const btnGust = document.getElementById('btnGust');
+    const btnReset = document.getElementById('btnReset');
+    const btnOrbit = document.getElementById('btnOrbit');
+    const btnGrade = document.getElementById('btnGrade');
+    const btnAudio = document.getElementById('btnAudio');
+    const telemetryEl = document.getElementById('telemetry');
+    const telemetryToggle = document.getElementById('telemetryToggle');
+
+    const tFpsHead = document.getElementById('tFpsHead');
+    const tFps = document.getElementById('tFps');
+    const tFrame = document.getElementById('tFrame');
+    const tXpbd = document.getElementById('tXpbd');
+    const tVerts = document.getElementById('tVerts');
+    const tCons = document.getElementById('tCons');
+    const tDraws = document.getElementById('tDraws');
+    const tMode = document.getElementById('tMode');
+
+    tVerts.textContent = TOTAL_VERTICES.toLocaleString();
+    tCons.textContent = TOTAL_CONSTRAINTS.toLocaleString();
+
+    // Build garment selector buttons
+    const garmentBtnList = garments.map((g, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.innerHTML = `<span class="swatch" style="background:${g.spec.swatch}"></span>${idx + 1}`;
+      btn.title = g.spec.name;
+      btn.addEventListener('click', () => {
+        foley.unlock();
+        selectGarment(idx, true);
+      });
+      garmentButtonsEl.appendChild(btn);
+      return btn;
+    });
+
+    // Build live material swap buttons
+    const matKeys = Object.keys(MATERIAL_SPECS);
+    const matBtnMap = {};
+    for (const key of matKeys) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = MATERIAL_SPECS[key].label;
+      btn.addEventListener('click', () => {
+        foley.unlock();
+        const g = garments[selectedIndex];
+        applyMaterialToGarment(g, key, true);
+        foley.playFabricRustle(MATERIAL_SPECS[key].foley, 0.72, railXToPan(g.railX));
+        refreshHud();
+      });
+      materialButtonsEl.appendChild(btn);
+      matBtnMap[key] = btn;
+    }
+
+    function refreshHud() {
+      const g = garments[selectedIndex];
+      const m = g.matSpec;
+      gTitleEl.textContent = g.spec.name;
+      gSpecsEl.textContent = `${m.weaveName} · bend ${m.bendCompliance} · drag ${m.drag} · ${m.mass} kg`;
+
+      garmentBtnList.forEach((b, i) => {
+        const active = i === selectedIndex;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      for (const key of matKeys) {
+        const active = g.materialKey === key;
+        matBtnMap[key].classList.toggle('is-active', active);
+        matBtnMap[key].setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+
+    function selectGarment(idx, withAudio = false) {
+      const clamped = Math.max(0, Math.min(garments.length - 1, idx | 0));
+      selectedIndex = clamped;
+      const g = garments[clamped];
+      g.omegaY += 0.9;
+      if (withAudio) foley.playSelectTick(railXToPan(g.railX));
+      refreshHud();
+    }
+
+    function setOrbit(enabled) {
+      orbit.enabled = Boolean(enabled);
+      filmEl.setAttribute('data-orbit', orbit.enabled ? '1' : '0');
+      btnOrbit.classList.toggle('is-active', orbit.enabled);
+      btnOrbit.setAttribute('aria-pressed', orbit.enabled ? 'true' : 'false');
+      tMode.textContent = orbit.enabled ? '3D Orbit' : 'Plate 1:1';
+      hintTextEl.textContent = orbit.enabled
+        ? 'Drag backdrop to orbit 360° · Scroll to zoom · Drag garments to touch'
+        : 'Drag shoulders to slide & clack · Swipe fabric to ripple · Tap garment to inspect';
+      foley.playLiftWhoosh(orbit.enabled ? 1 : -1, 0);
+    }
+
+    function setFilmGrade(enabled) {
+      stageEl.setAttribute('data-grade', enabled ? '1' : '0');
+      btnGrade.classList.toggle('is-active', enabled);
+      btnGrade.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+
+    function resetRack() {
+      for (let i = 0; i < garments.length; i++) {
+        applyMaterialToGarment(garments[i], garments[i].spec.materialKey, false);
+        resetGarmentPose(garments[i]);
+      }
+      refreshHud();
+      foley.playHangerSlide(0.45, 0);
+    }
+
+    btnGust.addEventListener('click', () => {
+      foley.unlock();
+      triggerGust(1.0, 1);
+    });
+    btnReset.addEventListener('click', () => {
+      foley.unlock();
+      resetRack();
+    });
+    btnOrbit.addEventListener('click', () => {
+      foley.unlock();
+      setOrbit(!orbit.enabled);
+    });
+    btnGrade.addEventListener('click', () => {
+      foley.unlock();
+      const next = stageEl.getAttribute('data-grade') !== '1';
+      setFilmGrade(next);
+      foley.playSelectTick(0.2);
+    });
+    btnAudio.addEventListener('click', () => {
+      foley.unlock();
+      const nextMuted = !foley.isMuted();
+      foley.setMuted(nextMuted);
+      btnAudio.textContent = nextMuted ? 'Audio Off' : 'Audio On';
+      btnAudio.classList.toggle('is-active', !nextMuted);
+      btnAudio.setAttribute('aria-pressed', !nextMuted ? 'true' : 'false');
+      if (!nextMuted) foley.playSelectTick(0.3);
+    });
+    telemetryToggle.addEventListener('click', () => {
+      const collapsed = telemetryEl.getAttribute('data-collapsed') === '1';
+      telemetryEl.setAttribute('data-collapsed', collapsed ? '0' : '1');
+      telemetryToggle.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
+    });
+
+    refreshHud();
+
+    // =========================================================================
+    // 12. MAIN RENDER LOOP + TELEMETRY + BENCHMARK HOOK
+    // =========================================================================
+    let lastTime = performance.now();
+    let smoothFps = 60;
+    let smoothFrameMs = 16.6;
+    let smoothXpbdMs = 0.8;
+    let hudTick = 0;
+
+    function updateCamera(dt) {
+      const targetBlend = orbit.enabled ? 1 : 0;
+      orbit.blend += (targetBlend - orbit.blend) * Math.min(1, dt * 6.5);
+      if (Math.abs(targetBlend - orbit.blend) < 0.001) orbit.blend = targetBlend;
+
+      const inStudio = orbit.blend > 0.02;
+      studioGroup.visible = inStudio;
+      plateShadows.visible = !inStudio;
+
+      if (orbit.blend <= 0.0005) {
+        camera.position.copy(plateCamPos);
+        camera.lookAt(plateCamLook);
+        return;
+      }
+
+      orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * Math.min(1, dt * 10);
+      orbit.polar += (orbit.targetPolar - orbit.polar) * Math.min(1, dt * 10);
+      orbit.radius += (orbit.targetRadius - orbit.radius) * Math.min(1, dt * 10);
+
+      const sinP = Math.sin(orbit.polar);
+      const ox = orbit.targetCenter.x + orbit.radius * sinP * Math.sin(orbit.azimuth);
+      const oy = orbit.targetCenter.y + orbit.radius * Math.cos(orbit.polar);
+      const oz = orbit.targetCenter.z + orbit.radius * sinP * Math.cos(orbit.azimuth);
+
+      const e = orbit.blend * orbit.blend * (3 - 2 * orbit.blend);
+      desiredCamPos.set(ox, oy, oz);
+      camera.position.lerpVectors(plateCamPos, desiredCamPos, e);
+      curCamLook.lerpVectors(plateCamLook, orbit.targetCenter, e);
+      camera.lookAt(curCamLook);
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.max(0.001, (now - lastTime) * 0.001);
+      lastTime = now;
+
+      const frameStart = performance.now();
+      stepPhysics(rawDt);
+      updateCamera(rawDt);
+      renderer.render(scene, camera);
+      const frameMs = performance.now() - frameStart;
+
+      const instFps = 1 / rawDt;
+      smoothFps = smoothFps * 0.9 + instFps * 0.1;
+      smoothFrameMs = smoothFrameMs * 0.9 + frameMs * 0.1;
+      smoothXpbdMs = smoothXpbdMs * 0.88 + lastXpbdMs * 0.12;
+
+      hudTick++;
+      if (hudTick % 6 === 0) {
+        const fpsStr = Math.round(smoothFps);
+        tFpsHead.textContent = `${fpsStr} FPS`;
+        tFps.textContent = `${fpsStr}`;
+        tFrame.textContent = `${smoothFrameMs.toFixed(2)} ms`;
+        tXpbd.textContent = `${smoothXpbdMs.toFixed(2)} ms`;
+        tDraws.textContent = `${renderer.info.render.calls}`;
+      }
+    }
+
+    // Subtle welcome breath ripple on initial mount so the rack feels immediately alive
+    setTimeout(() => {
+      for (let i = 0; i < garments.length; i++) {
+        const g = garments[i];
+        g.omegaX += 0.16;
+        g.omegaZ += (i - 2) * 0.08;
+      }
+    }, 180);
+
+    requestAnimationFrame(animate);
+
+    // Expose automated benchmark & inspection API
+
+    const DEMO_BY_INDEX = [
+      { id: 'blazer', name: 'Taupe Wool Overcoat', demoUrl: '/b/demo/garment-blazer.jpg?v=20261211' },
+      { id: 'dress', name: 'Obsidian Silk Slip Dress', demoUrl: '/b/demo/garment-dress.jpg?v=20261211' },
+      { id: 'overshirt', name: 'Raw-Milk Poplin Shirt', demoUrl: '/b/demo/garment-overshirt.jpg?v=20261211' },
+      { id: 'jacket', name: 'Espresso Calfskin Jacket', demoUrl: '/b/demo/garment-jacket.jpg?v=20261211' },
+      { id: 'knit', name: 'Graphite Cashmere Knit', demoUrl: '/b/demo/garment-knit.jpg?v=20261211' },
+    ];
+    document.getElementById('btnWearMirror')?.addEventListener('click', () => {
+      foley.unlock();
+      foley.playLiftWhoosh(1, 0);
+      const g = garments[selectedIndex] || garments[0];
+      const mapped = DEMO_BY_INDEX[selectedIndex] || DEMO_BY_INDEX[0];
+      const payload = {
+        id: mapped.id,
+        name: g?.spec?.title || mapped.name,
+        demoUrl: mapped.demoUrl,
+      };
+      try { window.parent.postMessage({ type: 'wardrobe:rack:wear', garment: payload }, window.location.origin); } catch {}
+    });
+    document.getElementById('bSwitch25D')?.addEventListener('click', () => {
+      foley.playSelectTick(0);
+      try { window.parent.postMessage({ type: 'wardrobe:rack:switch', tier: 'tier0' }, window.location.origin); } catch {}
+    });
+    document.getElementById('bCloseRack')?.addEventListener('click', () => {
+      try { window.parent.postMessage({ type: 'wardrobe:rack:close' }, window.location.origin); } catch {}
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        try { window.parent.postMessage({ type: 'wardrobe:rack:close' }, window.location.origin); } catch {}
+      }
+    });
+
+    window.__BENCH__ = {
+      getStats() {
+        return {
+          fps: Number(smoothFps.toFixed(1)),
+          frameMs: Number(smoothFrameMs.toFixed(2)),
+          xpbdMs: Number(smoothXpbdMs.toFixed(2)),
+          vertices: TOTAL_VERTICES,
+          constraints: TOTAL_CONSTRAINTS,
+          drawCalls: renderer.info.render.calls,
+          garments: garments.map((g) => ({
+            id: g.spec.id,
+            name: g.spec.name,
+            material: g.materialKey,
+            railX: Number(g.railX.toFixed(4)),
+            thetaZ: Number(g.thetaZ.toFixed(4)),
+          })),
+          selectedIndex,
+          orbit: orbit.enabled,
+          filmGrade: stageEl.getAttribute('data-grade') === '1',
+          muted: foley.isMuted(),
+          railCalibration: {
+            uMin: RAIL_U_MIN,
+            uMax: RAIL_U_MAX,
+            vTop: RAIL_V_TOP,
+            vFloor: RAIL_V_FLOOR,
+            worldRailXMin: Number(RAIL_X_MIN.toFixed(4)),
+            worldRailXMax: Number(RAIL_X_MAX.toFixed(4)),
+            worldRailY: Number(RAIL_Y.toFixed(4)),
+            worldFloorY: Number(FLOOR_Y.toFixed(4)),
+          },
+        };
+      },
+      triggerSwipe(dir = 1) {
+        triggerSwipe(dir);
+        return true;
+      },
+      triggerGust(strength = 1) {
+        triggerGust(strength, 1);
+        return true;
+      },
+      selectGarment(i) {
+        selectGarment(i, false);
+        return selectedIndex;
+      },
+      setOrbit(bool) {
+        setOrbit(bool);
+        return orbit.enabled;
+      },
+      setMaterial(i, matKey) {
+        if (!garments[i] || !MATERIAL_SPECS[matKey]) return false;
+        applyMaterialToGarment(garments[i], matKey, true);
+        refreshHud();
+        return true;
+      },
+      resetRack() {
+        resetRack();
+        return true;
+      },
+    };
+  </script>
+</body>
+</html>

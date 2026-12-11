@@ -137,9 +137,14 @@
   <button class="live-overlay__close" type="button" data-live-close>Закрити</button>
 </div>
 
+<section class="rack-layer" data-rack-layer aria-label="4D Interactive Rack" aria-hidden="true" hidden>
+  <iframe class="rack-layer__frame" data-rack-frame title="WARDROBE 4D Interactive Rack" allow="autoplay"></iframe>
+</section>
+
 <div class="legs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud" data-readout>—</div>
 <div class="chrome-actions" aria-label="Навігація">
+  <button class="rackbtn" type="button" data-rack-open aria-pressed="false">4D RACK</button>
   <button class="how" type="button" data-how disabled>HOW</button>
   <button class="looks" type="button" data-looks disabled>образи</button>
   <button class="sound" type="button" data-sound aria-pressed="true">звук</button>
@@ -163,6 +168,7 @@
 <script src="../client-observer.js"></script>
 <script src="../test-audit-client.js"></script>
 <script src="../ui.js?v=20260803-1"></script>
+<script src="rack/rack-shell.js?v=20261211-phase24c"></script>
 <script>
   /* The canonical orb renderer is an ES module and the rest of this page is classic
      scripts, so it is published on the global the same way every other controller here is
