@@ -70,9 +70,23 @@ export function fileFromStored(record, FileImpl = globalThis.File) {
   });
 }
 
+let durableIdSeq = 0;
+
+export function createDurableItemId() {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  durableIdSeq += 1;
+  return `garment-${Date.now().toString(36)}-${durableIdSeq}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /* Exported separately so the schema stays testable without a browser database. */
 export function serializeDraftMedia({ main = null, face = null, items = [] } = {}) {
   const serializedItems = Array.isArray(items) ? items.map((item) => ({
+    id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : createDurableItemId(),
+    rackId: typeof item?.rackId === 'string' && item.rackId.trim() ? item.rackId.trim() : null,
+    title: typeof item?.title === 'string' && item.title.trim() ? item.title.trim() : null,
+    fromStudioRack: Boolean(item?.fromStudioRack),
     name: typeof item?.name === 'string' ? item.name : 'Річ',
     file: storedFile(item?.file),
   })).filter((item) => item.file || item.name) : [];
@@ -90,6 +104,10 @@ export function deserializeDraftMedia(record, FileImpl = globalThis.File) {
   const main = fileFromStored(record.main, FileImpl);
   const face = fileFromStored(record.face, FileImpl);
   const items = (Array.isArray(record.items) ? record.items : []).map((item) => ({
+    id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : createDurableItemId(),
+    rackId: typeof item?.rackId === 'string' && item.rackId.trim() ? item.rackId.trim() : null,
+    title: typeof item?.title === 'string' && item.title.trim() ? item.title.trim() : null,
+    fromStudioRack: Boolean(item?.fromStudioRack),
     name: typeof item?.name === 'string' ? item.name : 'Річ',
     file: fileFromStored(item?.file, FileImpl),
   })).filter((item) => item.file || item.name);

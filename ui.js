@@ -494,7 +494,12 @@
      * this mirror.  We retain File objects while they exist, but never pretend
      * a lost local source can be recreated after a reload. */
     var pendingLookItems = null;
+    var pendingLookFileItems = null;
+    var pendingLookTextItems = null;
+    var pendingLookOwned = false;
     var pendingRunId = null;
+    var ignoredPriorRunId = null;
+    var wearOpSeq = 0;
     var qaDrawerOpen = false;
     var demoLoading = false;
     var lastAskHtml = '';
@@ -505,8 +510,9 @@
     var DEMO_STUDIO_MODEL = { url: '/b/demo/studio-model.jpg?v=20261211', name: 'studio-model.jpg' };
     var DEMO_STUDIO_COAT = { url: '/b/demo/garment-blazer.jpg?v=20261211', name: 'taupe-wool-overcoat.jpg' };
 
-    function fetchAsFile(url, filename) {
-      return fetch(url).then(function (res) {
+    function fetchAsFile(url, filename, signal) {
+      var fetchInit = signal ? { signal: signal } : undefined;
+      return fetch(url, fetchInit).then(function (res) {
         if (!res.ok) throw new Error('Could not load studio asset (' + res.status + ')');
         return res.blob();
       }).then(function (blob) {
@@ -535,39 +541,314 @@
       });
     }
 
-    function wearFromRack(garment) {
-      if (!garment || !garment.demoUrl) return Promise.resolve(false);
-      var fname = (garment.id || 'rack-garment') + '.jpg';
-      demoLoading = true;
-      preparingFiles = true;
-      uploadError = '';
-      render();
-      var ensureModel = hasMain()
-        ? Promise.resolve(true)
-        : fetchAsFile(DEMO_STUDIO_MODEL.url, DEMO_STUDIO_MODEL.name).then(function (mFile) {
-            commitPreparedFiles('main', [{ file: mFile }]);
-            return true;
+    var rackItemFallbackSeq = 0;
+    var wearInFlight = false;
+
+    function createDurableGarmentId() {
+      if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+        return global.crypto.randomUUID();
+      }
+      rackItemFallbackSeq += 1;
+      return 'garment-' + Date.now().toString(36) + '-' + rackItemFallbackSeq + '-' + Math.random().toString(36).slice(2, 10);
+    }
+
+    function revokeObjectUrlSafe(url) {
+      if (typeof url === 'string' && url.indexOf('blob:') === 0 && global.URL && typeof global.URL.revokeObjectURL === 'function') {
+        try { global.URL.revokeObjectURL(url); } catch (ignore) {}
+      }
+    }
+
+    function normalizeRackDemoUrl(rawUrl) {
+      if (typeof rawUrl !== 'string') return null;
+      var trimmed = rawUrl.trim();
+      if (!trimmed || /[\s\u0000-\u001f\u007f\\]|%(?:2e|2f|5c)/i.test(trimmed)) return null;
+      var match = /^(?:\.\.\/|\/b\/)?(demo\/[A-Za-z0-9._/-]+(?:\?[A-Za-z0-9._=&-]+)?)$/.exec(trimmed);
+      if (!match || match[1].indexOf('..') >= 0) return null;
+      return '/b/' + match[1];
+    }
+
+    function getRackSyncState() {
+      return {
+        hasUserModel: hasMain(),
+        items: items.map(function (it, idx) {
+          var rawName = (it && it.name) || ('Garment ' + (idx + 1));
+          var cleanTitle = rawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || rawName;
+          return {
+            id: (it && it.id) || '',
+            title: (it && it.title) || cleanTitle,
+            previewUrl: (it && (it.previewUrl || it.url)) || null,
+            fromStudioRack: !!(it && it.fromStudioRack)
+          };
+        })
+      };
+    }
+
+    function releasePendingLookOwnership() {
+      pendingLookOwned = false;
+      pendingLookItems = null;
+      pendingLookFileItems = null;
+      pendingLookTextItems = null;
+      pendingRunId = null;
+    }
+
+    function wearFromRack(garment, options) {
+      var isCancelledCb = options && typeof options.isCancelled === 'function'
+        ? options.isCancelled
+        : function () { return false; };
+      var signal = options && options.signal && typeof options.signal === 'object'
+        ? options.signal
+        : null;
+      if (wearInFlight || preparingFiles || demoLoading || pending || (bridge && typeof bridgeWorking === 'function' && bridgeWorking())) {
+        return Promise.resolve({ ok: false, code: 'busy', message: 'Finish the active upload or generation first.' });
+      }
+      if (!garment || typeof garment !== 'object') {
+        return Promise.resolve({ ok: false, code: 'invalid_garment', message: 'Invalid garment selection.' });
+      }
+
+      if (garment.isUserUpload) {
+        var matchedUser = null;
+        if (typeof garment.id === 'string' && garment.id.length > 0) {
+          for (var uiIdx = 0; uiIdx < items.length; uiIdx++) {
+            var existingUser = items[uiIdx];
+            if (existingUser && existingUser.id === garment.id) {
+              matchedUser = existingUser;
+              break;
+            }
+          }
+        }
+        if (!matchedUser) {
+          return Promise.resolve({
+            ok: false,
+            code: 'missing_upload',
+            message: 'That uploaded garment is no longer in your mirror.'
           });
-      return ensureModel.then(function () {
-        return fetchAsFile(garment.demoUrl, fname);
-      }).then(function (gFile) {
-        if (items.length >= MAX_ITEMS) items.pop();
-        commitPreparedFiles('items', [{ file: gFile }]);
+        }
+        if (hasMain()) {
+          releasePendingLookOwnership();
+          step = 1;
+          view = 'look';
+          pickerKind = null;
+          awaitingAspect = null;
+          mobileLookChooser = false;
+          render();
+          notifyGateChange();
+          return Promise.resolve({ ok: true, id: matchedUser.id });
+        }
+        var userOpSeq = ++wearOpSeq;
+        var userLocksHeld = true;
+        function isUserCancelled() {
+          return userOpSeq !== wearOpSeq || (signal && signal.aborted) || isCancelledCb();
+        }
+        function releaseUserLocks() {
+          if (!userLocksHeld) return;
+          userLocksHeld = false;
+          if (signal && typeof signal.removeEventListener === 'function') {
+            signal.removeEventListener('abort', onUserAbort);
+          }
+          if (userOpSeq === wearOpSeq) {
+            wearInFlight = false;
+            demoLoading = false;
+            preparingFiles = false;
+            render();
+            notifyGateChange();
+          }
+        }
+        function onUserAbort() {
+          releaseUserLocks();
+        }
+        wearInFlight = true;
+        demoLoading = true;
+        preparingFiles = true;
+        uploadError = '';
+        if (signal && typeof signal.addEventListener === 'function') {
+          if (signal.aborted) {
+            releaseUserLocks();
+            return Promise.resolve({ ok: false, code: 'cancelled', message: '' });
+          }
+          signal.addEventListener('abort', onUserAbort, { once: true });
+        }
+        render();
+        return fetchAsFile(DEMO_STUDIO_MODEL.url, DEMO_STUDIO_MODEL.name, signal).then(function (mFile) {
+          if (isUserCancelled()) {
+            releaseUserLocks();
+            return { ok: false, code: 'cancelled', message: '' };
+          }
+          releasePendingLookOwnership();
+          if (!hasMain()) {
+            commitPreparedFiles('main', [{ file: mFile }]);
+          }
+          step = 1;
+          view = 'look';
+          pickerKind = null;
+          awaitingAspect = null;
+          mobileLookChooser = false;
+          releaseUserLocks();
+          return { ok: true, id: matchedUser.id };
+        }).catch(function (err) {
+          var cancelled = isUserCancelled() || (err && err.name === 'AbortError');
+          if (!cancelled && userOpSeq === wearOpSeq) {
+            uploadError = (err && err.message) || 'Could not load studio model';
+          }
+          releaseUserLocks();
+          return cancelled
+            ? { ok: false, code: 'cancelled', message: '' }
+            : { ok: false, code: 'model_load_failed', message: uploadError };
+        });
+      }
+
+      var safeDemoUrl = normalizeRackDemoUrl(garment.demoUrl);
+      if (!safeDemoUrl) {
+        return Promise.resolve({ ok: false, code: 'invalid_url', message: 'Invalid studio garment URL.' });
+      }
+      var gid = typeof garment.id === 'string' && garment.id.trim() ? garment.id.trim() : '';
+      if (!gid) {
+        return Promise.resolve({ ok: false, code: 'invalid_garment', message: 'Missing studio garment ID.' });
+      }
+      var fname = gid + '.jpg';
+
+      function findExistingStudioItem() {
+        for (var k = 0; k < items.length; k++) {
+          var cur = items[k];
+          if (cur && cur.fromStudioRack === true && cur.rackId === gid) {
+            return cur;
+          }
+        }
+        return null;
+      }
+
+      var existingStudio = findExistingStudioItem();
+      if (!existingStudio && items.length >= MAX_ITEMS) {
+        return Promise.resolve({
+          ok: false,
+          code: 'capacity_full',
+          message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+        });
+      }
+
+      if (existingStudio && hasMain()) {
+        releasePendingLookOwnership();
         step = 1;
         view = 'look';
         pickerKind = null;
         awaitingAspect = null;
         mobileLookChooser = false;
-        demoLoading = false;
-        preparingFiles = false;
-        render(); notifyGateChange();
-        return true;
+        render();
+        notifyGateChange();
+        return Promise.resolve({ ok: true, id: existingStudio.id });
+      }
+
+      var myOpSeq = ++wearOpSeq;
+      var locksHeld = true;
+      function isAborted() {
+        return myOpSeq !== wearOpSeq || (signal && signal.aborted) || isCancelledCb();
+      }
+      function releaseLocks() {
+        if (!locksHeld) return;
+        locksHeld = false;
+        if (signal && typeof signal.removeEventListener === 'function') {
+          signal.removeEventListener('abort', onAbort);
+        }
+        if (myOpSeq === wearOpSeq) {
+          wearInFlight = false;
+          demoLoading = false;
+          preparingFiles = false;
+          render();
+          notifyGateChange();
+        }
+      }
+      function onAbort() {
+        releaseLocks();
+      }
+
+      wearInFlight = true;
+      demoLoading = true;
+      preparingFiles = true;
+      uploadError = '';
+      if (signal && typeof signal.addEventListener === 'function') {
+        if (signal.aborted) {
+          releaseLocks();
+          return Promise.resolve({ ok: false, code: 'cancelled', message: '' });
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      render();
+
+      // Stage model and garment files in memory FIRST — commit atomically only after both succeed
+      var stageModelPromise = hasMain()
+        ? Promise.resolve(null)
+        : fetchAsFile(DEMO_STUDIO_MODEL.url, DEMO_STUDIO_MODEL.name, signal);
+
+      return stageModelPromise.then(function (stagedModelFile) {
+        if (isAborted()) return { cancelled: true };
+        var rechecked = findExistingStudioItem();
+        if (rechecked) {
+          return { existing: rechecked, stagedModelFile: stagedModelFile, stagedGarmentFile: null };
+        }
+        if (items.length >= MAX_ITEMS) {
+          return { capacityFull: true };
+        }
+        return fetchAsFile(safeDemoUrl, fname, signal).then(function (stagedGarmentFile) {
+          if (isAborted()) return { cancelled: true };
+          return { existing: null, stagedModelFile: stagedModelFile, stagedGarmentFile: stagedGarmentFile };
+        });
+      }).then(function (outcome) {
+        if ((outcome && outcome.cancelled) || isAborted()) {
+          releaseLocks();
+          return { ok: false, code: 'cancelled', message: '' };
+        }
+        if (outcome && outcome.capacityFull) {
+          releaseLocks();
+          return {
+            ok: false,
+            code: 'capacity_full',
+            message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+          };
+        }
+
+        // Final atomic validation before mutating any persisted state
+        var alreadyAdded = findExistingStudioItem();
+        if (!alreadyAdded && outcome && outcome.stagedGarmentFile && items.length >= MAX_ITEMS) {
+          releaseLocks();
+          return {
+            ok: false,
+            code: 'capacity_full',
+            message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+          };
+        }
+
+        releasePendingLookOwnership();
+        if (outcome && outcome.stagedModelFile && !hasMain()) {
+          commitPreparedFiles('main', [{ file: outcome.stagedModelFile }]);
+        }
+
+        var targetId = alreadyAdded ? alreadyAdded.id : (outcome && outcome.existing ? outcome.existing.id : null);
+        if (!alreadyAdded && outcome && outcome.stagedGarmentFile) {
+          targetId = createDurableGarmentId();
+          commitPreparedFiles('items', [{
+            file: outcome.stagedGarmentFile,
+            id: targetId,
+            rackId: gid,
+            title: typeof garment.title === 'string' && garment.title.trim() ? garment.title.trim() : null,
+            fromStudioRack: true
+          }]);
+        }
+
+        step = 1;
+        view = 'look';
+        pickerKind = null;
+        awaitingAspect = null;
+        mobileLookChooser = false;
+        releaseLocks();
+        return { ok: true, id: targetId };
       }).catch(function (err) {
-        demoLoading = false;
-        preparingFiles = false;
-        uploadError = (err && err.message) || 'Could not load piece from 4D Rack';
-        render(); notifyGateChange();
-        return false;
+        var cancelled = isAborted() || (err && err.name === 'AbortError');
+        if (!cancelled && myOpSeq === wearOpSeq) {
+          uploadError = (err && err.message) || 'Could not load piece from 4D Rack';
+        }
+        releaseLocks();
+        return cancelled
+          ? { ok: false, code: 'cancelled', message: '' }
+          : { ok: false, code: 'fetch_failed', message: uploadError };
       });
     }
 
@@ -813,7 +1094,14 @@
         main: person.main && person.main.file || null,
         face: person.face && person.face.file || null,
         items: items.map(function (item) {
-          return { name: item && item.name || 'Річ', file: item && item.file || null };
+          return {
+            id: (item && item.id) || createDurableGarmentId(),
+            rackId: (item && item.rackId) || null,
+            title: (item && item.title) || null,
+            fromStudioRack: !!(item && item.fromStudioRack),
+            name: item && item.name || 'Річ',
+            file: item && item.file || null
+          };
         })
       };
     }
@@ -845,7 +1133,10 @@
     function attachItemPreview(item) {
       if (!item || !item.file) return;
       ensureFilePreview(item.file, function (previewUrl) {
-        if (items.indexOf(item) < 0) return;
+        if (items.indexOf(item) < 0) {
+          revokeObjectUrlSafe(previewUrl);
+          return;
+        }
         item.previewUrl = previewUrl;
         render();
       }, true);
@@ -853,7 +1144,10 @@
     function attachPersonPreview(kind, entry) {
       if (!entry || !entry.file) return;
       ensureFilePreview(entry.file, function (previewUrl) {
-        if (person[kind] !== entry) return;
+        if (person[kind] !== entry) {
+          revokeObjectUrlSafe(previewUrl);
+          return;
+        }
         entry.previewUrl = previewUrl;
         render();
       }, true);
@@ -886,8 +1180,27 @@
           attachPersonPreview('face', person.face);
         }
         items = draft.items.slice(0, MAX_ITEMS).map(function (item) {
-          if (!item.file) return { name: item.name, url: null, previewUrl: null, file: null };
+          var durableId = (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : createDurableGarmentId();
+          var rackId = (typeof item.rackId === 'string' && item.rackId.trim()) ? item.rackId.trim() : null;
+          var title = (typeof item.title === 'string' && item.title.trim()) ? item.title.trim() : null;
+          var fromStudioRack = !!item.fromStudioRack;
+          if (!item.file) {
+            return {
+              id: durableId,
+              rackId: rackId,
+              title: title,
+              fromStudioRack: fromStudioRack,
+              name: item.name,
+              url: null,
+              previewUrl: null,
+              file: null
+            };
+          }
           return {
+            id: durableId,
+            rackId: rackId,
+            title: title,
+            fromStudioRack: fromStudioRack,
             name: item.name || item.file.name,
             url: URL.createObjectURL(item.file),
             previewUrl: null,
@@ -1032,7 +1345,11 @@
           return;
         }
         pendingLookItems = items.slice();
+        pendingLookFileItems = items.filter(function (item) { return Boolean(item && item.file); });
+        pendingLookTextItems = items.filter(function (item) { return Boolean(item && !item.file); });
+        pendingLookOwned = true;
         pendingRunId = null;
+        ignoredPriorRunId = bridgeState && bridgeState.run && bridgeState.run.run_id ? bridgeState.run.run_id : null;
         pending = true; view = 'look'; actionError = null;
         render(); notifyGateChange();
         bridge.createLook({
@@ -1041,12 +1358,19 @@
           garments: garmentFiles,
           outfitText: outfitText
         }).then(function (run) {
-          pendingRunId = run && run.run_id || pendingRunId;
+          if (run && run.run_id) {
+            pendingRunId = run.run_id;
+            if (ignoredPriorRunId === run.run_id) ignoredPriorRunId = null;
+          }
           /* The server now owns the submitted bytes and run receipt.  Clear only
            * after it has acknowledged the run so a failed network request keeps
            * the viewer's local draft recoverable. */
           clearPersistedDraftMedia();
-        }).catch(function () { /* bridge event owns the visible recovery state */ });
+        }).catch(function () {
+          /* Failed submission keeps the full local draft in items[] for retry,
+           * while releasing pendingLookOwned so stale prior runs cannot hydrate over it. */
+          releasePendingLookOwnership();
+        });
         return;
       }
 
@@ -1065,17 +1389,24 @@
     }
 
     function hydrateUploadedItemPreviews(run) {
-      if (!run || !Array.isArray(run.garments) || !run.garments.length ||
-          (!pendingLookItems && !pendingRunId)) return;
+      if (!pendingLookOwned || !run || !run.run_id || !Array.isArray(run.garments) || !run.garments.length) return;
+      if (bridgeState && (bridgeState.phase === 'submitting' || bridgeState.phase === 'uploading')) return;
+      if (ignoredPriorRunId && run.run_id === ignoredPriorRunId) return;
+      if (looks.some(function (l) { return l.runId === run.run_id; })) return;
       if (pendingRunId && run.run_id !== pendingRunId) return;
       pendingRunId = run.run_id;
-      var source = pendingLookItems || items;
+      var fileBackedSource = pendingLookFileItems || (pendingLookItems || []).filter(function (item) { return Boolean(item && item.file); });
+      var textOnlySource = pendingLookTextItems || (pendingLookItems || []).filter(function (item) { return Boolean(item && !item.file); });
       var hydrated = run.garments.map(function (garment, index) {
         var sourceIndex = Number.isInteger(garment.source_index) ? garment.source_index : index;
-        var local = source[sourceIndex] || {};
+        var local = fileBackedSource[sourceIndex] || {};
         var preview = typeof garment.preview_url === 'string' && garment.preview_url.charAt(0) === '/'
           ? garment.preview_url : local.url || null;
         return {
+          id: (typeof local.id === 'string' && local.id.trim()) ? local.id.trim() : createDurableGarmentId(),
+          rackId: local.rackId || null,
+          title: local.title || null,
+          fromStudioRack: !!local.fromStudioRack,
           name: local.name || garment.observed && garment.observed.garment_type || 'Річ',
           url: preview,
           previewUrl: preview,
@@ -1083,13 +1414,12 @@
           serverPreview: Boolean(preview && preview === garment.preview_url)
         };
       });
-      /* Text-only choices were not uploaded and do not receive a preview URL;
-       * preserve them as honest placeholders rather than inventing images. */
-      source.forEach(function (item) {
-        if (!item.file) hydrated.push(item);
+      /* Preserve text-only choices separately; keep pendingLookFileItems immutable
+       * so repeated hydrations with reordered source_index values stay accurate. */
+      textOnlySource.forEach(function (item) {
+        hydrated.push(item);
       });
       items = hydrated.slice(0, MAX_ITEMS);
-      pendingLookItems = items.slice();
     }
 
     function receiveBridge(event) {
@@ -1118,7 +1448,8 @@
         if (resultReady) {
           var runId = bridgeState.run.run_id;
           var at = looks.findIndex(function (look) { return look.runId === runId; });
-          if (at < 0) {
+          var isNewLook = at < 0;
+          if (isNewLook) {
             looks.push({
               id: bridgeState.savedLook && bridgeState.savedLook.look_id || runId,
               runId: runId,
@@ -1131,6 +1462,7 @@
             });
             at = looks.length - 1;
             items = [];
+            releasePendingLookOwnership();
           } else {
             var nextResultUrl = bridgeState.result.masterUrl || bridgeState.result.mediaUrl || bridgeState.result.urls[0] || looks[at].resultUrl;
             if (looks[at].resultUrl !== nextResultUrl) looks[at].resultPreviewUrl = null;
@@ -1153,16 +1485,24 @@
           looks[at].cutoutNativeHasAlpha = resultAssets.nativeBound;
           publishLookPresentation(looks[at]);
           ensureMasterCutout(looks[at]);
-          selected = at;
-          pending = false;
-          step = 2;
-          actionError = null;
-          lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
-            code: 'FIRST_APPEARANCE_NEEDS_INPUT',
-            message: 'Образ уже зібраний. Спробуємо ще раз, щоб завершити його повністю?',
-            retryable: true,
-          }) : null;
-          if (typeof opts.onLookReady === 'function') opts.onLookReady();
+          if (isNewLook || (pending && pendingRunId === runId)) {
+            selected = at;
+            pending = false;
+            step = 2;
+            actionError = null;
+            lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
+              code: 'FIRST_APPEARANCE_NEEDS_INPUT',
+              message: 'Образ уже зібраний. Спробуємо ще раз, щоб завершити його повністю?',
+              retryable: true,
+            }) : null;
+            if (typeof opts.onLookReady === 'function') opts.onLookReady();
+          } else if (selected === at && step === 2) {
+            lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
+              code: 'FIRST_APPEARANCE_NEEDS_INPUT',
+              message: 'Образ уже зібраний. Спробуємо ще раз, щоб завершити його повністю?',
+              retryable: true,
+            }) : null;
+          }
         }
       } else {
         var uiKind = kind === 'background' ? 'bg' : kind === 'video' ? 'fash' : kind;
@@ -2463,10 +2803,22 @@
         var room = MAX_ITEMS - items.length;
         prepared.slice(0, Math.max(0, room)).forEach(function (entry) {
           var file = entry.file;
-          var item = { name: file.name, url: URL.createObjectURL(file), previewUrl: null, file: file };
+          var item = {
+            id: (typeof entry.id === 'string' && entry.id.trim()) ? entry.id.trim() : createDurableGarmentId(),
+            rackId: entry.rackId || null,
+            title: entry.title || null,
+            fromStudioRack: !!entry.fromStudioRack,
+            name: file.name,
+            url: URL.createObjectURL(file),
+            previewUrl: null,
+            file: file
+          };
           items.push(item);
           ensureFilePreview(file, function (previewUrl) {
-            if (items.indexOf(item) < 0) return;
+            if (items.indexOf(item) < 0) {
+              revokeObjectUrlSafe(previewUrl);
+              return;
+            }
             item.previewUrl = previewUrl;
             render();
           }, true);
@@ -2483,7 +2835,10 @@
       var personItem = { name: file.name, url: URL.createObjectURL(file), previewUrl: null, file: file };
       person[kind] = personItem;
       ensureFilePreview(file, function (previewUrl) {
-        if (person[kind] !== personItem) return;
+        if (person[kind] !== personItem) {
+          revokeObjectUrlSafe(previewUrl);
+          return;
+        }
         personItem.previewUrl = previewUrl;
         render();
       }, true);
@@ -2538,7 +2893,16 @@
         if (!items[i].url && items[i].name === name) { at = i; break; }
       }
       if (at >= 0) items.splice(at, 1);
-      else if (items.length < MAX_ITEMS) items.push({ name: name, url: null });
+      else if (items.length < MAX_ITEMS) {
+        items.push({
+          id: createDurableGarmentId(),
+          rackId: null,
+          title: null,
+          fromStudioRack: false,
+          name: name,
+          url: null
+        });
+      }
       persistDraftMedia();
       render();
     }
@@ -3102,6 +3466,7 @@
       },
       addPreset: function (name) { togglePreset(name); return items.length; },
       wearFromRack: wearFromRack,
+      getRackSyncState: getRackSyncState,
       loadDemoPerson: function () { return loadStudioSample('main', DEMO_STUDIO_MODEL); },
       loadDemoGarment: function () { return loadStudioSample('items', DEMO_STUDIO_COAT); },
       makeLook: makeLook,

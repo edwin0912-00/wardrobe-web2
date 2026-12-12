@@ -207,4 +207,22 @@
     font-size: 9px;
     letter-spacing: 0.08em;
   }
+  .rackbtn:focus-visible {
+    outline: 2px solid #f4f1ea;
+    outline-offset: 2px;
+  }
+  .rack-layer {
+    height: 100dvh;
+  }
+  .rack-layer__close {
+    top: 12px;
+    right: 12px;
+    padding: 6px 10px;
+    font-size: 9px;
+  }
+  .rack-layer__fallback {
+    bottom: 16px;
+    max-width: calc(100% - 24px);
+    padding: 10px 12px;
+  }
 }

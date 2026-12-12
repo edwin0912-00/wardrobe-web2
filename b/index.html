@@ -137,7 +137,16 @@
   <button class="live-overlay__close" type="button" data-live-close>Закрити</button>
 </div>
 
-<section class="rack-layer" data-rack-layer aria-label="4D Interactive Rack" aria-hidden="true" hidden>
+<section class="rack-layer" data-rack-layer role="dialog" aria-modal="true" aria-label="4D Interactive Rack" aria-hidden="true" hidden>
+  <button class="rack-layer__close" type="button" data-rack-close aria-label="Close 4D Rack">Close</button>
+  <div class="rack-layer__fallback" data-rack-fallback role="status" aria-live="polite" aria-hidden="true" hidden>
+    <p class="rack-layer__fallback-msg" data-rack-fallback-msg>4D Rack is taking longer than expected to initialize.</p>
+    <div class="rack-layer__fallback-actions">
+      <button class="rack-layer__action" type="button" data-rack-retry>Retry</button>
+      <button class="rack-layer__action" type="button" data-rack-fallback-25d>Switch to 2.5D</button>
+      <button class="rack-layer__action rack-layer__action--ghost" type="button" data-rack-close>Close</button>
+    </div>
+  </div>
   <iframe class="rack-layer__frame" data-rack-frame title="WARDROBE 4D Interactive Rack" allow="autoplay"></iframe>
 </section>
 
@@ -167,8 +176,8 @@
 <script src="../engine.js"></script>
 <script src="../client-observer.js"></script>
 <script src="../test-audit-client.js"></script>
-<script src="../ui.js?v=20260803-1"></script>
-<script src="rack/rack-shell.js?v=20261211-phase24c"></script>
+<script src="../ui.js?v=20261212-mvp2"></script>
+<script src="rack/rack-shell.js?v=20261212-mvp2"></script>
 <script>
   /* The canonical orb renderer is an ES module and the rest of this page is classic
      scripts, so it is published on the global the same way every other controller here is

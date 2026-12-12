@@ -75,10 +75,14 @@ export function createWardrobeFoley() {
   let ctx = null;
   let busIn = null;
   let masterGain = null;
+  let masterNodes = [];
   let noiseBuf = null;
   let muted = false;
+  let disposed = false;
   let activeVoices = 0;
   let listenersBound = false;
+  let unlockHandler = null;
+  const pendingTimers = new Set();
 
   const lastPlayed = Object.create(null);
 
@@ -87,6 +91,7 @@ export function createWardrobeFoley() {
   }
 
   function initGraph() {
+    if (disposed) return false;
     if (ctx) return true;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
@@ -131,11 +136,13 @@ export function createWardrobeFoley() {
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
 
+    masterNodes = [busIn, dryGain, convolver, wetGain, warmthFilter, compressor, masterGain];
     noiseBuf = buildNoiseBuffer(ctx, 2.0);
     return true;
   }
 
   function unlock() {
+    if (disposed) return false;
     if (!initGraph()) return false;
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
@@ -143,18 +150,51 @@ export function createWardrobeFoley() {
     return true;
   }
 
+  function unbindAutoUnlock() {
+    if (!listenersBound || !unlockHandler || typeof window === 'undefined') return;
+    window.removeEventListener('pointerdown', unlockHandler, true);
+    window.removeEventListener('keydown', unlockHandler, true);
+    listenersBound = false;
+    unlockHandler = null;
+  }
+
   function bindAutoUnlock() {
-    if (listenersBound || typeof window === 'undefined') return;
+    if (disposed || listenersBound || typeof window === 'undefined') return;
     listenersBound = true;
-    const handler = () => {
+    unlockHandler = () => {
       unlock();
-      window.removeEventListener('pointerdown', handler, true);
-      window.removeEventListener('keydown', handler, true);
+      unbindAutoUnlock();
     };
-    window.addEventListener('pointerdown', handler, { capture: true, passive: true });
-    window.addEventListener('keydown', handler, { capture: true, passive: true });
+    window.addEventListener('pointerdown', unlockHandler, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockHandler, { capture: true, passive: true });
   }
   bindAutoUnlock();
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    unbindAutoUnlock();
+    for (const timer of pendingTimers) {
+      clearTimeout(timer);
+    }
+    pendingTimers.clear();
+    activeVoices = 0;
+    for (let i = 0; i < masterNodes.length; i++) {
+      try { masterNodes[i].disconnect(); } catch (_) {}
+    }
+    masterNodes = [];
+    const closingCtx = ctx;
+    ctx = null;
+    busIn = null;
+    masterGain = null;
+    noiseBuf = null;
+    if (closingCtx && typeof closingCtx.close === 'function' && closingCtx.state !== 'closed') {
+      try {
+        const res = closingCtx.close();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
+    }
+  }
 
   function setMuted(flag) {
     muted = Boolean(flag);
@@ -170,7 +210,7 @@ export function createWardrobeFoley() {
   }
 
   function canTrigger(type) {
-    if (muted) return false;
+    if (disposed || muted) return false;
     if (!ctx || ctx.state !== 'running') return false;
     const nowMs = performance.now();
     if (nowMs - (lastPlayed[type] || 0) < COOLDOWN_MS) return false;
@@ -194,15 +234,18 @@ export function createWardrobeFoley() {
   function trackVoice(durationSec, cleanupNodes = []) {
     activeVoices++;
     let released = false;
+    let timer = null;
     const release = () => {
       if (released) return;
       released = true;
+      if (timer !== null) pendingTimers.delete(timer);
       activeVoices = Math.max(0, activeVoices - 1);
       for (let i = 0; i < cleanupNodes.length; i++) {
         try { cleanupNodes[i].disconnect(); } catch (_) {}
       }
     };
-    setTimeout(release, Math.ceil((durationSec + 0.08) * 1000));
+    timer = setTimeout(release, Math.ceil((durationSec + 0.08) * 1000));
+    pendingTimers.add(timer);
     return release;
   }
 
@@ -447,5 +490,6 @@ export function createWardrobeFoley() {
     playFabricRustle,
     playSelectTick,
     playLiftWhoosh,
+    dispose,
   };
 }

@@ -4,32 +4,81 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <link rel="icon" href="data:," />
-<title>WARDROBE · Proto B — 2.5D PBR Relight (Raw WebGL2)</title>
+<title>WARDROBE — 4D Interactive Rack</title>
 <style>
 :root {
-  --milk: #F5F3ED; --sand: #E9E5DC; --pale: #D5D5CF; --alum: #A6A8A3;
-  --graphite: #353633; --ink: #1D1E1C; --oak: #8E6E52;
-  --rule: rgba(245,243,237,0.14); --rule-soft: rgba(245,243,237,0.08);
-  --glass: rgba(22,23,21,0.72); --grain-base: 0.52;
+  --milk: #F5F3ED;
+  --sand: #E9E5DC;
+  --pale: #D5D5CF;
+  --alum: #A6A8A3;
+  --graphite: #353633;
+  --ink: #1D1E1C;
+  --oak: #8E6E52;
+  --rule: rgba(245, 243, 237, 0.14);
+  --rule-strong: rgba(245, 243, 237, 0.26);
+  --rule-soft: rgba(245, 243, 237, 0.08);
+  --glass: rgba(22, 23, 21, 0.72);
+  --glass-deep: rgba(18, 19, 17, 0.86);
+  --grain-base: 0.48;
+  --sans: ui-sans-serif, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
+
 html, body {
-  width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--milk);
-  font: 400 11px/1.45 ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--ink); color: var(--milk);
+  font: 400 11px/1.45 var(--mono);
+  -webkit-font-smoothing: antialiased;
+  user-select: none; -webkit-user-select: none;
 }
+
+:focus-visible { outline: 1.5px solid var(--milk); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
 .stage { position: fixed; inset: 0; overflow: hidden; background: #141513; }
-.film { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); overflow: hidden; background: #181917; }
+.film { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); overflow: hidden; background: #181917; }
 .room-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .gl-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; z-index: 2; }
 .gl-stage.hover-garment { cursor: grab; }
 .gl-stage.dragging { cursor: grabbing; }
 
+/* Clean HTML/CSS fallback rack if WebGL2 is unavailable or context is lost */
+.fallback-rack {
+  position: absolute; inset: 0; z-index: 3; display: none; overflow: hidden;
+}
+.fallback-rack.active { display: block; }
+.fallback-scrim {
+  position: absolute; inset: 0; background: rgba(16, 17, 15, 0.56);
+  opacity: 0; pointer-events: none; transition: opacity 260ms ease;
+}
+.fallback-rack.inspecting .fallback-scrim { opacity: 1; pointer-events: auto; }
+.fallback-piece {
+  position: absolute; top: 24.44%; transform-origin: 50% 4%;
+  cursor: pointer; border: 0; background: none; padding: 0;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease, opacity 260ms ease;
+  filter: drop-shadow(0 16px 24px rgba(10, 10, 9, 0.42));
+}
+.fallback-piece img { display: block; width: 100%; height: auto; pointer-events: none; }
+.fallback-piece.dimmed { opacity: 0.36; }
+.fallback-piece.lifted {
+  z-index: 12 !important;
+  filter: drop-shadow(0 30px 48px rgba(8, 8, 7, 0.65));
+}
+.fallback-unavail {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 120px; padding: 10px 8px; border-radius: 4px;
+  border: 1px dashed rgba(245, 243, 237, 0.24);
+  background: rgba(22, 23, 21, 0.62); color: var(--alum);
+  font: 500 9px/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase;
+}
+
 .grade {
   position: absolute; inset: -2%; pointer-events: none; z-index: 4;
   background:
     radial-gradient(120% 80% at 50% 45%, rgba(0,0,0,0) 44%, rgba(0,0,0,0.40) 100%),
-    linear-gradient(180deg, rgba(29,30,28,0.28) 0%, rgba(29,30,28,0) 24%, rgba(29,30,28,0) 76%, rgba(29,30,28,0.44) 100%);
+    linear-gradient(180deg, rgba(29,30,28,0.28) 0%, rgba(29,30,28,0) 24%, rgba(29,30,28,0) 76%, rgba(29,30,28,0.48) 100%);
 }
 .grain {
   position: absolute; inset: 0; pointer-events: none; z-index: 5;
@@ -39,198 +88,872 @@ html, body {
 }
 .grain::after {
   content: ""; position: absolute; inset: 0; mix-blend-mode: screen;
-  background: radial-gradient(120% 80% at 50% 42%, rgba(255,214,170,0.10) 0%, rgba(255,190,140,0) 62%);
+  background: radial-gradient(120% 80% at 50% 42%, rgba(255,214,170,0.09) 0%, rgba(255,190,140,0) 62%);
 }
 
+/* Draggable Window Light Orb */
 .light-orb {
-  position: absolute; z-index: 6; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  position: absolute; z-index: 6; width: 32px; height: 32px; margin: -16px 0 0 -16px;
   border-radius: 50%; cursor: grab; touch-action: none;
-  background: radial-gradient(circle at 38% 36%, rgba(255,252,244,0.96) 0%, rgba(245,238,224,0.52) 40%, rgba(245,243,237,0.06) 76%, transparent 100%);
-  border: 1px solid rgba(245,243,237,0.55);
-  box-shadow: 0 0 24px rgba(255,248,232,0.42), 0 0 6px rgba(255,255,255,0.55);
-  transition: transform 180ms cubic-bezier(0.22,1,0.36,1), box-shadow 180ms;
+  background: radial-gradient(circle at 38% 36%, rgba(255,252,244,0.96) 0%, rgba(245,238,224,0.50) 40%, rgba(245,243,237,0.06) 76%, transparent 100%);
+  border: 1px solid rgba(245,243,237,0.52);
+  box-shadow: 0 0 24px rgba(255,248,232,0.40), 0 0 6px rgba(255,255,255,0.50);
+  transition: transform 180ms cubic-bezier(0.22,1,0.36,1), box-shadow 180ms, opacity 220ms;
 }
 .light-orb:hover, .light-orb.active {
-  transform: scale(1.18); cursor: grabbing;
+  transform: scale(1.16); cursor: grabbing;
   box-shadow: 0 0 36px rgba(255,246,225,0.68), 0 0 10px rgba(255,255,255,0.8);
 }
 .light-orb::after {
-  content: attr(data-label); position: absolute; left: 50%; top: 40px; transform: translateX(-50%);
+  content: attr(data-label); position: absolute; left: 50%; top: 38px; transform: translateX(-50%);
   white-space: nowrap; font-size: 9px; letter-spacing: 0.14em; color: var(--milk);
   background: rgba(22,23,21,0.74); border: 1px solid var(--rule); padding: 2px 6px; border-radius: 3px;
-  pointer-events: none; opacity: 0.84;
+  pointer-events: none; opacity: 0.82;
 }
 
+/* Architectural Top Bar */
 .hud-top {
-  position: fixed; top: 14px; left: 14px; right: 14px; z-index: 20;
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none;
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  pointer-events: none;
 }
-.pill {
-  pointer-events: auto; display: inline-flex; align-items: center; gap: 10px;
+.bar-group {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 8px;
   background: var(--glass); border: 1px solid var(--rule);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  padding: 7px 12px; border-radius: 4px; color: var(--milk);
-  letter-spacing: 0.08em; font-variant-numeric: tabular-nums;
-}
-.back-link { color: var(--milk); text-decoration: none; font-weight: 500; padding-right: 10px; border-right: 1px solid var(--rule); transition: opacity 150ms; }
-.back-link:hover { opacity: 0.72; }
-.badge-title { color: var(--sand); font-size: 10.5px; letter-spacing: 0.13em; }
-.badge-sub { color: var(--alum); font-size: 9.5px; letter-spacing: 0.12em; }
-.telemetry { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
-.metric { display: flex; flex-direction: column; gap: 1px; min-width: 48px; }
-.metric .k { font-size: 8.5px; color: var(--alum); letter-spacing: 0.16em; }
-.metric .v { font-size: 11.5px; color: var(--milk); font-weight: 500; }
-.metric .v.accent { color: #E4D6B8; }
-.regime { padding: 2px 7px; border-radius: 3px; font-size: 9.5px; letter-spacing: 0.11em; border: 1px solid var(--rule); align-self: center; }
-.regime.sweet { color: #D7E5CF; border-color: rgba(182,214,166,0.34); background: rgba(124,158,108,0.14); }
-.regime.edge { color: #EFE0BE; border-color: rgba(235,204,136,0.36); background: rgba(196,158,76,0.14); }
-.regime.limit { color: #F2C4BC; border-color: rgba(232,140,126,0.42); background: rgba(196,82,68,0.18); }
-
-.specimen {
-  position: fixed; left: 16px; bottom: 78px; z-index: 20; width: 268px; padding: 12px 14px; border-radius: 4px;
-  background: rgba(22,23,21,0.82); border: 1px solid var(--rule);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  padding: 5px 8px; border-radius: 5px;
+}
+.brand-mark {
+  font-family: var(--mono); font-size: 10px; font-weight: 500;
+  letter-spacing: 0.18em; color: var(--sand);
+  padding: 0 8px 0 4px; border-right: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.seg {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: rgba(245, 243, 237, 0.05); border: 1px solid var(--rule-soft);
+  padding: 2px; border-radius: 4px;
+}
+.seg-btn {
+  background: transparent; border: 0; color: var(--alum);
+  font: 500 9.5px/1 var(--mono); letter-spacing: 0.11em;
+  padding: 6px 10px; border-radius: 3px; cursor: pointer;
+  white-space: nowrap; transition: background 150ms, color 150ms;
+}
+.seg-btn:hover { color: var(--milk); }
+.seg-btn.active { background: var(--milk); color: var(--ink); }
+
+.top-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: transparent; border: 1px solid transparent; color: var(--pale);
+  font: 400 9.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 6px 8px; border-radius: 3px; cursor: pointer;
+  white-space: nowrap; transition: background 150ms, color 150ms, border-color 150ms;
+}
+.top-btn:hover { color: var(--milk); background: rgba(245, 243, 237, 0.08); }
+.top-btn.on { color: var(--milk); border-color: var(--rule); background: rgba(245, 243, 237, 0.08); }
+.top-btn .dot {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--alum); opacity: 0.55;
+  transition: background 150ms, opacity 150ms;
+}
+.top-btn.on .dot { background: var(--milk); opacity: 1; }
+.top-close {
+  border-left: 1px solid var(--rule); border-radius: 0 3px 3px 0;
+  padding-left: 10px; margin-left: 2px; color: var(--milk);
+}
+
+/* Optional Compact Telemetry Pill (hidden unless ?debug=1 or Specs clicked) */
+.specs-pill {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 44px);
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 19;
+  display: inline-flex; align-items: center; gap: 14px;
+  background: var(--glass-deep); border: 1px solid var(--rule);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  padding: 6px 12px; border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.metric { display: flex; flex-direction: column; gap: 1px; min-width: 40px; }
+.metric .k { font-size: 8px; color: var(--alum); letter-spacing: 0.16em; }
+.metric .v { font-size: 10.5px; color: var(--milk); font-weight: 500; }
+
+/* YOPE Lift-to-Inspect Specimen Card */
+.specimen {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 78px);
+  z-index: 20; width: min(312px, calc(100vw - 32px));
+  padding: 14px 16px; border-radius: 5px;
+  background: var(--glass-deep); border: 1px solid var(--rule-strong);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.42);
   opacity: 0; transform: translateY(10px); pointer-events: none;
-  transition: opacity 280ms cubic-bezier(0.22,1,0.36,1), transform 280ms cubic-bezier(0.22,1,0.36,1);
+  transition: opacity 240ms cubic-bezier(0.22,1,0.36,1), transform 240ms cubic-bezier(0.22,1,0.36,1);
 }
 .specimen.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
-.specimen .sp-tag { font-size: 9px; letter-spacing: 0.18em; color: var(--alum); }
-.specimen .sp-name { font-size: 13px; letter-spacing: 0.06em; color: var(--milk); margin: 3px 0 6px; }
-.specimen .sp-meta { font-size: 10px; color: var(--pale); line-height: 1.55; }
+.specimen .sp-tag { font-size: 9px; letter-spacing: 0.16em; color: var(--alum); text-transform: uppercase; }
+.specimen .sp-name {
+  font-family: var(--sans); font-size: 15px; font-weight: 400; letter-spacing: 0.02em;
+  color: var(--milk); margin: 4px 0 5px;
+}
+.specimen .sp-meta { font-family: var(--sans); font-size: 12px; color: var(--pale); line-height: 1.45; }
 .specimen .sp-hint {
-  margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--rule-soft);
-  font-size: 9px; letter-spacing: 0.12em; color: var(--alum);
-  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--rule-soft);
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
 }
-.sp-dock { background: transparent; border: 1px solid var(--rule); color: var(--milk); font: inherit; font-size: 9px; letter-spacing: 0.12em; padding: 3px 7px; border-radius: 3px; cursor: pointer; }
-.sp-dock:hover { background: rgba(245,243,237,0.1); }
+.specimen .sp-orb-tip { font-size: 8.5px; letter-spacing: 0.12em; color: var(--alum); text-transform: uppercase; }
+.specimen .sp-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
+/* Editorial Bottom Dock */
 .dock {
-  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 20;
-  display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); overflow-x: auto;
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  z-index: 20;
+  display: flex; flex-direction: column; gap: 8px;
+  width: min(760px, calc(100vw - 24px));
   background: var(--glass); border: 1px solid var(--rule);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  padding: 8px 14px; border-radius: 4px;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  padding: 9px 14px; border-radius: 6px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
 }
+.dock-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%;
+}
+.dock-toast {
+  width: 100%; padding: 7px 10px; border-radius: 4px;
+  background: rgba(180, 74, 60, 0.18); border: 1px solid rgba(232, 140, 126, 0.36);
+  color: #F4CFC6; font-family: var(--sans); font-size: 11.5px; line-height: 1.4;
+}
+.dock-piece { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.dock-title {
+  font-family: var(--sans); font-size: 13px; font-weight: 450; letter-spacing: 0.02em;
+  color: var(--milk); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dock-sub {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.08em;
+  color: var(--alum); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dock-sep { width: 1px; height: 24px; background: var(--rule); flex-shrink: 0; }
+.dock-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .ctrl { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.ctrl label { font-size: 9.5px; letter-spacing: 0.14em; color: var(--alum); }
-.ctrl .val { font-size: 10.5px; color: var(--milk); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
-.sep { width: 1px; height: 18px; background: var(--rule); flex-shrink: 0; }
-input[type="range"] { -webkit-appearance: none; appearance: none; width: 108px; height: 2px; background: rgba(245,243,237,0.22); outline: none; cursor: pointer; }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--milk); border: 1px solid var(--ink); box-shadow: 0 0 8px rgba(245,243,237,0.35); }
-.btn { background: rgba(245,243,237,0.06); border: 1px solid var(--rule); color: var(--milk); font: inherit; font-size: 9.5px; letter-spacing: 0.13em; padding: 5px 9px; border-radius: 3px; cursor: pointer; white-space: nowrap; transition: background 150ms, border-color 150ms, color 150ms; }
-.btn:hover { background: rgba(245,243,237,0.13); }
-.btn.on { background: var(--milk); color: var(--ink); border-color: var(--milk); }
-.hint-bar { position: fixed; right: 16px; bottom: 70px; z-index: 15; font-size: 9.5px; letter-spacing: 0.12em; color: rgba(245,243,237,0.58); text-shadow: 0 1px 6px rgba(0,0,0,0.65); pointer-events: none; }
-@media (max-width: 820px) { .badge-sub, .hint-bar { display: none; } input[type="range"] { width: 74px; } .dock { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 20px); gap: 8px; padding: 8px 10px; bottom: 12px; } .sep { display: none; } .hud-top { flex-wrap: wrap; gap: 8px; } .telemetry { display: none; } }
+.ctrl label { font-size: 9px; letter-spacing: 0.14em; color: var(--alum); text-transform: uppercase; }
+.ctrl .val { font-size: 10px; color: var(--sand); min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 92px; height: 2px; background: rgba(245, 243, 237, 0.24);
+  outline: none; cursor: pointer; border-radius: 1px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--milk); border: 1px solid var(--ink);
+  box-shadow: 0 0 8px rgba(245, 243, 237, 0.38);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 11px; height: 11px; border-radius: 50%;
+  background: var(--milk); border: 1px solid var(--ink);
+}
+
+.btn {
+  background: rgba(245, 243, 237, 0.07); border: 1px solid var(--rule); color: var(--milk);
+  font: 500 10px/1 var(--mono); letter-spacing: 0.11em;
+  padding: 7px 11px; border-radius: 4px; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0;
+  transition: background 150ms, border-color 150ms, color 150ms, transform 120ms, opacity 150ms;
+}
+.btn:hover:not(:disabled) { background: rgba(245, 243, 237, 0.14); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn-milk {
+  background: var(--milk); color: var(--ink); border-color: var(--milk);
+  font-family: var(--sans); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em;
+  padding: 8px 14px;
+}
+.btn-milk:hover:not(:disabled) { background: #FFFFFF; border-color: #FFFFFF; }
+.btn-retry {
+  border-color: rgba(235, 204, 136, 0.42); color: #EFE0BE;
+  background: rgba(196, 158, 76, 0.14);
+}
+.btn-retry:hover:not(:disabled) { background: rgba(196, 158, 76, 0.24); }
+
+.hint-bar {
+  position: fixed; right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 72px);
+  z-index: 15; font-size: 9px; letter-spacing: 0.13em;
+  color: rgba(245, 243, 237, 0.56); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+  pointer-events: none; text-transform: uppercase;
+}
+
+@media (max-width: 720px) {
+  .brand-mark { display: none; }
+  .hint-bar { display: none; }
+  .hud-top { gap: 6px; }
+  .bar-group { padding: 4px 6px; gap: 4px; }
+  .seg-btn { padding: 6px 8px; font-size: 9px; letter-spacing: 0.08em; }
+  .top-btn { padding: 6px 6px; font-size: 9px; letter-spacing: 0.08em; }
+  .top-close { padding-left: 7px; }
+  .dock { padding: 10px 12px; width: calc(100vw - 20px); }
+  .dock-row { flex-direction: column; align-items: stretch; gap: 9px; }
+  .dock-sep { display: none; }
+  .dock-controls { justify-content: space-between; width: 100%; gap: 8px; flex-wrap: wrap; }
+  .ctrl { flex: 1 1 auto; min-width: 0; gap: 6px; }
+  .ctrl label { font-size: 8.5px; letter-spacing: 0.1em; }
+  input[type="range"] { width: 100%; max-width: 110px; min-width: 54px; flex: 1 1 auto; }
+  .btn-milk { padding: 8px 12px; font-size: 11px; }
+  .specimen {
+    left: 10px; right: 10px; width: auto;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 118px);
+    padding: 12px 14px;
+  }
+  .specimen .sp-orb-tip { display: none; }
+}
 </style>
 </head>
 <body>
 <div class="stage" id="stage">
   <div class="film" id="film">
     <img class="room-bg" src="./assets/room-empty-rail.jpg" alt="WARDROBE Concrete Studio Room" />
-    <canvas class="gl-stage" id="gl"></canvas>
-    <div class="light-orb" id="lightOrb" data-label="LIGHT · +25°" title="Drag Room Window Light"></div>
+    <canvas class="gl-stage" id="gl" aria-label="Interactive 4D Garment Rack"></canvas>
+    <div class="fallback-rack" id="fallbackRack" aria-label="Interactive Garment Rack Fallback">
+      <div class="fallback-scrim" id="fallbackScrim"></div>
+    </div>
+    <div class="light-orb" id="lightOrb" data-label="WINDOW LIGHT · +25°" title="Drag Window Light"></div>
     <div class="grade"></div>
     <div class="grain"></div>
   </div>
 </div>
 
-<div class="hud-top">
-  <div class="pill" style="gap:8px">
-    <button class="btn on" type="button" aria-pressed="true">2.5D PBR · INSTANT</button>
-    <button class="btn" type="button" id="bSwitch3D">3D CLOTH · XPBD</button>
-    <button class="btn" type="button" id="bCloseRack" aria-label="Close 4D Rack">CLOSE ×</button>
+<header class="hud-top">
+  <div class="bar-group">
+    <span class="brand-mark">WARDROBE · 4D RACK</span>
+    <div class="seg" role="group" aria-label="Rendering Tier">
+      <button class="seg-btn active" type="button" id="bTier0" aria-pressed="true">2.5D Instant</button>
+      <button class="seg-btn" type="button" id="bSwitch3D" aria-pressed="false">3D Cloth</button>
+    </div>
   </div>
-  <div class="pill telemetry">
-    <div class="metric"><span class="k">FPS</span><span class="v" id="mFps">--</span></div>
-    <div class="metric"><span class="k">FRAME</span><span class="v" id="mMs">-- ms</span></div>
-    <div class="metric"><span class="k">DRAWS</span><span class="v" id="mDraws">--</span></div>
-    <div class="metric"><span class="k">JS SIZE</span><span class="v accent" id="mSize">-- KB</span></div>
-    <span class="regime sweet" id="mRegime">0° · EDITORIAL</span>
+  <div class="bar-group">
+    <button class="top-btn on" type="button" id="bAudio" aria-pressed="true"><span class="dot"></span><span id="bAudioLbl">Audio</span></button>
+    <button class="top-btn" type="button" id="bSpecs" aria-pressed="false">Specs</button>
+    <button class="top-btn top-close" type="button" id="bCloseRack" aria-label="Close 4D Rack">Close</button>
   </div>
-</div>
+</header>
 
-<div class="specimen" id="specimen">
-  <div class="sp-tag" id="spTag">SPECIMEN</div>
+<aside class="specs-pill" id="specsPill" hidden aria-label="Performance Telemetry">
+  <div class="metric"><span class="k">FPS</span><span class="v" id="mFps">--</span></div>
+  <div class="metric"><span class="k">FRAME</span><span class="v" id="mMs">-- ms</span></div>
+  <div class="metric"><span class="k">DRAWS</span><span class="v" id="mDraws">--</span></div>
+  <div class="metric"><span class="k">JS</span><span class="v" id="mSize">-- KB</span></div>
+</aside>
+
+<section class="specimen" id="specimen" hidden aria-hidden="true" inert aria-live="polite">
+  <div class="sp-tag" id="spTag">2.5D PBR</div>
   <div class="sp-name" id="spName"></div>
   <div class="sp-meta" id="spMeta"></div>
-  <div class="sp-hint" style="gap:8px"><span>DRAG LIGHT ORB</span><span style="display:flex;gap:6px"><button class="sp-dock" id="spWearBtn" style="background:#F5F3ED;color:#0E0E10;border-color:#F5F3ED;font-weight:600">WEAR IN MIRROR →</button><button class="sp-dock" id="spDockBtn">DOCK</button></span></div>
-</div>
+  <div class="sp-hint">
+    <span class="sp-orb-tip">Drag light orb</span>
+    <span class="sp-actions">
+      <button class="btn btn-retry" type="button" id="spRetryBtn" hidden>Unavailable · Retry</button>
+      <button class="btn btn-milk" type="button" id="spWearBtn">Wear in mirror →</button>
+      <button class="btn" type="button" id="spDockBtn">Dock</button>
+    </span>
+  </div>
+</section>
 
-<div class="hint-bar">DRAG GARMENT ALONG RAIL · CLICK / HOLD TO LIFT &amp; RELIGHT · DRAG ORB FOR WINDOW LIGHT</div>
+<div class="hint-bar">Drag along rail · Click or hold to inspect · Drag orb for window light</div>
 
-<div class="dock">
-  <div class="ctrl"><label for="sLight">LIGHT AZIMUTH</label><input id="sLight" type="range" min="-180" max="180" step="1" value="25" /><span class="val" id="vLight">+25°</span></div>
-  <div class="sep"></div>
-  <div class="ctrl"><label for="sOblique">OBLIQUE</label><input id="sOblique" type="range" min="0" max="45" step="0.5" value="0" /><span class="val" id="vOblique">0.0°</span></div>
-  <div class="sep"></div>
-  <button class="btn on" id="bRelight">RELIT 2.5D PBR</button>
-  <button class="btn" id="bSwipe">SWIPE</button>
-  <button class="btn on" id="bWearDock" style="font-weight:600">WEAR IN MIRROR →</button>
-  <button class="btn on" id="bMute">AUDIO ON</button>
-</div>
+<footer class="dock" aria-label="Garment Controls">
+  <div class="dock-toast" id="dockToast" role="status" aria-live="polite" hidden></div>
+  <div class="dock-row">
+    <div class="dock-piece">
+      <div class="dock-title" id="dockTitle">WARDROBE Rack</div>
+      <div class="dock-sub" id="dockSub">Select a garment along the rail</div>
+    </div>
+    <div class="dock-sep" aria-hidden="true"></div>
+    <div class="dock-controls">
+      <div class="ctrl">
+        <label for="sLight">Window Light</label>
+        <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Window Light Azimuth" />
+        <span class="val" id="vLight">+25°</span>
+      </div>
+      <button class="btn btn-retry" type="button" id="dockRetryBtn" hidden>Unavailable · Retry</button>
+      <button class="btn btn-milk" type="button" id="bWearDock">Wear in mirror →</button>
+    </div>
+  </div>
+</footer>
 
 <script id="app-script" type="module">
-// Zero-Framework Raw WebGL2 2.5D PBR Depth/Normal Relighting Garment Rack
-const foley = await import('./wardrobe-foley.js').then(m => m?.createWardrobeFoley?.() ?? null).catch(() => null);
-const sfx = (k, ...a) => { try { return foley?.[k]?.(...a); } catch {} };
+import { STUDIO_GARMENTS, resolveRackGarments } from './garment-catalog.js';
+import { createWardrobeFoley } from './wardrobe-foley.js';
+
+// =========================================================================
+// 1. Constants, DOM References & ALL Mutable State (Declared BEFORE WebGL2)
+// =========================================================================
 const $ = id => document.getElementById(id);
-const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-const RAIL_Y = 0.2444, RAIL_MIN = 0.405, RAIL_MAX = 0.695, RAIL_CTR = 0.5526;
+const RAIL_Y = 0.2444;
+const RAIL_MIN = 0.408;
+const RAIL_MAX = 0.695;
+const RAIL_CTR = 0.55265;
 const SX = 12, SY = 20, PAD = 24;
+const STAGE_ASPECT = 16 / 9;
+const MAX_UPLOAD_DIM = 640;
 
-const SPECS = [
-  ['blazer', 'Taupe Wool Blazer', './assets/garment-blazer.png', 'wool', 0, 0.445, [.95,.90,.84], .78, .18, 1.45, [44,44,.78,.065], 'Diagonal wool twill, Oren-Nayar velvet diffuse, warm taupe Fresnel fuzz & oak floor bounce.'],
-  ['dress', 'Obsidian Silk Maxi Dress', './assets/garment-dress.png', 'silk', 1, 0.508, [.80,.87,.95], .22, .64, 2.0, [96,18,0,.085], 'Anisotropic silk satin micro-grooves, liquid silver-obsidian grazing Fresnel sheen & deep drape.'],
-  ['knit', 'Graphite Ribbed Knit', './assets/garment-knit.png', 'wool', 0, 0.585, [.84,.84,.82], .88, .14, 1.85, [62,10,0,.11], 'Vertical knit ribbing, rough Oren-Nayar backscatter & soft heather microfiber rim.'],
-  ['overshirt', 'Raw-Milk Poplin Overshirt', './assets/garment-overshirt.png', 'cotton', 2, 0.628, [.98,.96,.92], .62, .22, 1.35, [72,72,0,.055], 'Crisp orthogonal cotton poplin plain-weave, gentle highlight rolloff & warm-oak lower bounce.'],
-  ['jacket', 'Espresso Structured Jacket', './assets/garment-jacket.png', 'leather', 3, 0.672, [.86,.66,.48], .30, .48, 1.65, [48,48,.35,.095], 'Pebbled leather micro-grain, tight espresso-amber specular lobe & structured shoulder curve.'],
-];
+const MATERIAL_PRESETS = {
+  wool:     { matId: 0, sheen: [0.95, 0.90, 0.84], rough: 0.78, aniso: 0.18, fold: 1.45, weave: [44, 44, 0.78, 0.065] },
+  cashmere: { matId: 0, sheen: [0.90, 0.88, 0.85], rough: 0.86, aniso: 0.14, fold: 1.75, weave: [62, 12, 0.00, 0.105] },
+  silk:     { matId: 1, sheen: [0.80, 0.87, 0.95], rough: 0.22, aniso: 0.64, fold: 2.00, weave: [96, 18, 0.00, 0.085] },
+  cotton:   { matId: 2, sheen: [0.98, 0.96, 0.92], rough: 0.62, aniso: 0.22, fold: 1.35, weave: [72, 72, 0.00, 0.055] },
+  leather:  { matId: 3, sheen: [0.86, 0.66, 0.48], rough: 0.30, aniso: 0.48, fold: 1.65, weave: [48, 48, 0.35, 0.095] },
+};
 
-const film = $('film'), canvas = $('gl'), orb = $('lightOrb');
+const params = new URLSearchParams(window.location.search);
+const navToken = params.get('token') || '';
+
+const film = $('film');
+const canvas = $('gl');
+const orb = $('lightOrb');
+const fallbackRack = $('fallbackRack');
+const fallbackScrim = $('fallbackScrim');
+const specsPill = $('specsPill');
+const specimenCard = $('specimen');
+const dockToast = $('dockToast');
+
+const foley = (() => { try { return createWardrobeFoley(); } catch { return null; } })();
+const sfx = (k, ...a) => { try { return foley?.[k]?.(...a); } catch { return undefined; } };
+
 const jsBytes = new TextEncoder().encode($('app-script').textContent).length;
 const jsKB = +(jsBytes / 1024).toFixed(1);
 $('mSize').textContent = `${jsKB} KB`;
 
-const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' });
-if (!gl) { document.body.innerHTML = '<div style="padding:32px;color:#F5F3ED">WebGL2 unavailable.</div>'; throw new Error('WebGL2 unavailable'); }
+// All mutable state declared up-front (zero TDZ possible even when WebGL2 is null)
+let garments = [];
+let catalogSig = '';
+let texturesLoaded = 0;
+let selectedIndex = 0;
+let inspectedIndex = -1;
+let hovered = -1;
+let dragged = -1;
+let touchSeq = 10;
+let muted = false;
+let reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+let hasUserModel = false;
+let specsOpen = params.get('debug') === '1';
+let wearPending = false;
+let wearToastTimer = 0;
+let specimenHideTimer = 0;
 
-const sh = (t, src) => {
-  const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-  return s;
-};
-const prog = (vs, fs) => {
-  const p = gl.createProgram();
-  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  return p;
-};
-const uMap = (p, ks) => Object.fromEntries(ks.map(k => [k, gl.getUniformLocation(p, k)]));
+let lightAzimuth = 25 * Math.PI / 180;
+let lightElevation = 0.25;
+const lightPos = [0.82, 0.25, 0.55];
+const ptr = { x: 0, y: 0, tx: 0, ty: 0 };
 
+let gl = null;
+let fallbackActive = false;
+let pG = null, pS = null, pQ = null;
+let uG = null, uS = null, uQa = null;
+let vao = null, scrimVao = null, vbo = null, ebo = null;
+let idxCount = 0;
+
+let rafId = 0;
+let pausedForBfCache = false;
+let cleanedUp = false;
+let prevT = performance.now();
+let fpsSmooth = 60, msSmooth = 16.6, hudT = 0, drawCalls = 0;
+
+let pDown = null, lpT = 0, lastClick = { idx: -1, t: 0 };
+let tSlide = 0, tRustle = 0, tClack = 0;
+let orbDrag = false;
+
+// =========================================================================
+// 2. Host Protocol, UI Sync & Accessibility Helpers (Independent of WebGL2)
+// =========================================================================
+function postToHost(payload) {
+  if (!window.parent || window.parent === window) return;
+  try {
+    window.parent.postMessage({ ...payload, token: navToken }, window.location.origin);
+  } catch {}
+}
+
+function currentSelectedId() {
+  const g = garments[selectedIndex] || garments[0];
+  return g ? g.id : null;
+}
+
+function activeGarment() {
+  return garments[selectedIndex] || garments[0] || null;
+}
+
+function emitState() {
+  postToHost({
+    type: 'wardrobe:rack:state',
+    tier: 'tier0',
+    selectedId: currentSelectedId(),
+    muted,
+  });
+}
+
+function syncSpecsUI() {
+  specsPill.hidden = !specsOpen;
+  $('bSpecs').classList.toggle('on', specsOpen);
+  $('bSpecs').setAttribute('aria-pressed', String(specsOpen));
+}
+
+function showDockToast(message, durationMs = 5000) {
+  clearTimeout(wearToastTimer);
+  if (!message) {
+    dockToast.hidden = true;
+    dockToast.textContent = '';
+    return;
+  }
+  dockToast.textContent = message;
+  dockToast.hidden = false;
+  wearToastTimer = setTimeout(() => {
+    dockToast.hidden = true;
+    dockToast.textContent = '';
+  }, durationMs);
+}
+
+function syncAvailabilityUI(idxOverride = null) {
+  const idx = idxOverride != null && idxOverride >= 0 ? idxOverride : (inspectedIndex >= 0 ? inspectedIndex : selectedIndex);
+  const g = garments[idx] || garments[0] || null;
+  const unavailable = Boolean(g && g.loadError);
+  const ready = Boolean(g && g.loaded && !g.loadError);
+  const disableWear = wearPending || !ready;
+
+  if (g) {
+    $('dockTitle').textContent = g.title;
+    $('dockSub').textContent = g.loadError
+      ? 'Cutout unavailable — retry to load piece'
+      : g.loading
+        ? 'Loading studio garment…'
+        : (g.subtitle || `${g.material.toUpperCase()} · 2.5D PBR`);
+  }
+
+  $('dockRetryBtn').hidden = !unavailable;
+  $('bWearDock').disabled = disableWear;
+  $('bWearDock').setAttribute('aria-busy', String(wearPending));
+
+  const spG = inspectedIndex >= 0 ? garments[inspectedIndex] : null;
+  const spUnavail = Boolean(spG && spG.loadError);
+  const spDisableWear = wearPending || !spG || !spG.loaded || spG.loadError;
+  $('spRetryBtn').hidden = !spUnavail;
+  $('spWearBtn').disabled = spDisableWear;
+  $('spWearBtn').setAttribute('aria-busy', String(wearPending));
+}
+
+function setMutedState(flag, shouldEmit = true) {
+  muted = Boolean(flag);
+  sfx('setMuted', muted);
+  $('bAudio').classList.toggle('on', !muted);
+  $('bAudio').setAttribute('aria-pressed', String(!muted));
+  $('bAudioLbl').textContent = muted ? 'Muted' : 'Audio';
+  if (shouldEmit) emitState();
+}
+
+function openSpecimenCard() {
+  clearTimeout(specimenHideTimer);
+  specimenCard.hidden = false;
+  specimenCard.inert = false;
+  specimenCard.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => {
+    if (inspectedIndex >= 0) specimenCard.classList.add('open');
+  });
+}
+
+function closeSpecimenCard() {
+  clearTimeout(specimenHideTimer);
+  specimenCard.classList.remove('open');
+  specimenCard.inert = true;
+  specimenCard.setAttribute('aria-hidden', 'true');
+  if (reducedMotion) {
+    specimenCard.hidden = true;
+  } else {
+    specimenHideTimer = setTimeout(() => {
+      if (inspectedIndex < 0) specimenCard.hidden = true;
+    }, 250);
+  }
+}
+
+function parseSheen(val, fallback) {
+  if (Array.isArray(val) && val.length >= 3) return [Number(val[0]) || 0, Number(val[1]) || 0, Number(val[2]) || 0];
+  if (typeof val === 'string' && /^#?[0-9a-f]{6}$/i.test(val)) {
+    const h = val.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+  }
+  return fallback;
+}
+
+// =========================================================================
+// 3. HTML/CSS Interactive Fallback Renderer (Safe Before & After WebGL2)
+// =========================================================================
+function renderFallbackRack() {
+  if (!fallbackActive) return;
+  fallbackRack.classList.toggle('inspecting', inspectedIndex >= 0);
+  fallbackRack.querySelectorAll('.fallback-piece').forEach(el => el.remove());
+
+  const shX = Math.round(-Math.sin(lightAzimuth + 0.54) * 18);
+  const bright = (0.94 + Math.cos(lightAzimuth) * 0.08).toFixed(2);
+
+  const sorted = [...garments].sort((a, b) => a.touch - b.touch);
+  for (const g of sorted) {
+    if (!g.loaded && !g.loadError) continue;
+    if (g.loaded && !g.fallbackUrl && g.compositeCanvas) {
+      try { g.fallbackUrl = g.compositeCanvas.toDataURL('image/png'); } catch {}
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fallback-piece' + (inspectedIndex === g.idx ? ' lifted' : inspectedIndex >= 0 ? ' dimmed' : '');
+    btn.setAttribute('aria-label', g.loadError ? `${g.title} (Unavailable)` : g.title);
+    const isLifted = inspectedIndex === g.idx;
+    const xPct = (isLifted ? 50 : g.x * 100).toFixed(2);
+    const yPct = (isLifted ? Math.max(10, 50 - g.hNorm * 138 * 0.46) : RAIL_Y * 100).toFixed(2);
+    const wPct = (g.wNorm * 100).toFixed(2);
+    btn.style.left = `${xPct}%`;
+    btn.style.top = `${yPct}%`;
+    btn.style.width = `${wPct}%`;
+    btn.style.zIndex = String(g.touch);
+    btn.style.transform = `translate(${(-g.hookU * 100).toFixed(1)}%, ${(-g.hookV * 100).toFixed(1)}%) scale(${isLifted ? 1.36 : 1})`;
+
+    if (g.loadError) {
+      const box = document.createElement('div');
+      box.className = 'fallback-unavail';
+      box.textContent = 'Unavailable';
+      btn.appendChild(box);
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        selectGarment(g.idx, true);
+      });
+    } else {
+      btn.style.filter = `brightness(${bright}) drop-shadow(${shX}px ${isLifted ? 28 : 14}px ${isLifted ? 38 : 20}px rgba(10,10,9,${isLifted ? 0.62 : 0.40}))`;
+      const im = document.createElement('img');
+      im.src = g.fallbackUrl || g.cutoutUrl;
+      im.alt = g.title;
+      btn.appendChild(im);
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        sfx('unlock');
+        selectGarment(g.idx, true);
+        inspectGarment(inspectedIndex === g.idx ? -1 : g.idx);
+      });
+    }
+    fallbackRack.appendChild(btn);
+  }
+}
+
+function activateFallback() {
+  fallbackActive = true;
+  canvas.style.display = 'none';
+  fallbackRack.classList.add('active');
+  renderFallbackRack();
+}
+
+function deactivateFallback() {
+  fallbackActive = false;
+  canvas.style.display = 'block';
+  fallbackRack.classList.remove('active');
+}
+
+// =========================================================================
+// 4. Lighting, Layout (Pixel-Budgeted + Portrait Rack-Centered Cover) & Actions
+// =========================================================================
+function setLight(rad, elev = lightElevation) {
+  lightAzimuth = Number.isFinite(rad) ? rad : 0;
+  lightElevation = clamp(Number.isFinite(elev) ? elev : 0.25, -0.55, 0.75);
+  const az = lightAzimuth + 0.54;
+  lightPos[0] = Math.sin(az) * 0.99;
+  lightPos[1] = lightElevation;
+  lightPos[2] = Math.max(0.24, Math.cos(az) * 0.72 + 0.24);
+  const deg = Math.round(lightAzimuth * 180 / Math.PI);
+  $('sLight').value = String(clamp(deg, -180, 180));
+  $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
+  orb.style.left = `${(clamp(0.5 + lightPos[0] * 0.36, 0.06, 0.94) * 100).toFixed(2)}%`;
+  orb.style.top = `${(clamp(0.42 - lightPos[1] * 0.48, 0.11, 0.78) * 100).toFixed(2)}%`;
+  orb.dataset.label = `WINDOW LIGHT · ${deg >= 0 ? '+' : ''}${deg}°`;
+  if (fallbackActive) renderFallbackRack();
+}
+
+function layout() {
+  const vw = Math.max(1, window.innerWidth);
+  const vh = Math.max(1, window.innerHeight);
+  const isPortrait = (vw / vh) < 1.1;
+
+  let w, h;
+  if (isPortrait) {
+    // Unified cover composition with Tier-1: fill viewport height and center on rack u = 0.55265
+    h = Math.max(vh, vw / STAGE_ASPECT);
+    w = h * STAGE_ASPECT;
+    const maxShift = Math.max(0, (w - vw) * 0.5);
+    const shiftX = clamp((RAIL_CTR - 0.5) * w, -maxShift, maxShift);
+    film.style.transform = `translate(calc(-50% - ${Math.round(shiftX)}px), -50%)`;
+  } else {
+    w = Math.max(vw, vh * STAGE_ASPECT);
+    h = w / STAGE_ASPECT;
+    film.style.transform = 'translate(-50%, -50%)';
+  }
+
+  film.style.width = `${Math.round(w)}px`;
+  film.style.height = `${Math.round(h)}px`;
+
+  if (gl && !fallbackActive) {
+    const isCoarse = window.matchMedia?.('(pointer: coarse)').matches || false;
+    const MAX_PIXELS = isCoarse ? 1_600_000 : 3_200_000;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const area = Math.max(1, w * h);
+    if (area * dpr * dpr > MAX_PIXELS) {
+      dpr = Math.sqrt(MAX_PIXELS / area);
+    }
+    canvas.width = Math.max(1, Math.floor(w * dpr));
+    canvas.height = Math.max(1, Math.floor(h * dpr));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+}
+
+const toStage = (cx, cy) => {
+  const r = film.getBoundingClientRect();
+  return { x: (cx - r.left) / Math.max(1, r.width), y: (cy - r.top) / Math.max(1, r.height) };
+};
+const panX = x => clamp((x - RAIL_CTR) * 4.6, -0.85, 0.85);
+
+function selectGarment(indexOrId, shouldEmit = true) {
+  if (!garments.length) return -1;
+  let idx = -1;
+  if (typeof indexOrId === 'string') {
+    idx = garments.findIndex(g => g.id === indexOrId);
+  } else if (Number.isFinite(indexOrId)) {
+    idx = Math.trunc(indexOrId);
+  }
+  if (idx < 0 || idx >= garments.length) return -1;
+  if (inspectedIndex >= 0 && inspectedIndex !== idx) {
+    inspectGarment(-1);
+  }
+  const changed = idx !== selectedIndex;
+  selectedIndex = idx;
+  garments[idx].touch = ++touchSeq;
+  syncAvailabilityUI(idx);
+  if (fallbackActive) renderFallbackRack();
+  if (changed && shouldEmit) emitState();
+  return idx;
+}
+
+function inspectGarment(i) {
+  const next = (i != null && i >= 0 && i < garments.length) ? Math.trunc(i) : -1;
+  if (next >= 0 && (!garments[next].loaded || garments[next].loadError)) {
+    selectGarment(next, true);
+    return;
+  }
+  if (next === inspectedIndex) return;
+  const prev = inspectedIndex;
+  inspectedIndex = next;
+  if (next >= 0) {
+    selectGarment(next, true);
+    const g = garments[next];
+    g.touch = ++touchSeq;
+    if (!reducedMotion) {
+      g.swingVel += (next % 2 ? -0.42 : 0.42);
+      g.flutter = 0.95;
+    }
+    sfx('playSelectTick', panX(g.x));
+    sfx('playLiftWhoosh', 1, panX(g.x));
+    sfx('playFabricRustle', g.material, 0.55, panX(g.x));
+    $('spTag').textContent = g.isUserUpload ? 'YOUR PIECE · 2.5D PBR' : `${g.material.toUpperCase()} · 2.5D PBR`;
+    $('spName').textContent = g.title;
+    $('spMeta').textContent = g.subtitle;
+    syncAvailabilityUI(next);
+    openSpecimenCard();
+  } else {
+    if (prev >= 0 && !reducedMotion) garments[prev].swingVel += 0.32;
+    sfx('playLiftWhoosh', -1, prev >= 0 ? panX(garments[prev].x) : 0);
+    closeSpecimenCard();
+    syncAvailabilityUI(selectedIndex);
+  }
+  if (fallbackActive) renderFallbackRack();
+}
+
+function emitWearCurrent() {
+  if (wearPending) return null;
+  const g = activeGarment();
+  if (!g || !g.loaded || g.loadError) return null;
+  wearPending = true;
+  syncAvailabilityUI();
+  sfx('unlock');
+  sfx('playLiftWhoosh', 1, 0);
+  const payload = {
+    id: g.id,
+    title: g.title,
+    demoUrl: g.demoUrl,
+    isUserUpload: Boolean(g.isUserUpload),
+    material: g.material,
+  };
+  postToHost({ type: 'wardrobe:rack:wear', garment: payload });
+  if (!window.parent || window.parent === window) {
+    setTimeout(() => { wearPending = false; syncAvailabilityUI(); }, 450);
+  }
+  return payload;
+}
+
+function triggerSwipe() {
+  sfx('unlock');
+  if (inspectedIndex >= 0) inspectGarment(-1);
+  if (!garments.length) return;
+  const g = garments[0];
+  g.vx = 0.62;
+  g.targetX = Math.min(RAIL_MAX - 0.12, g.x + 0.088);
+  if (!reducedMotion) { g.swingVel -= 1.85; g.flutter = 1.25; }
+  sfx('playHangerSlide', 0.85, panX(g.x));
+  sfx('playFabricRustle', g.material, 0.72, panX(g.x));
+  setTimeout(() => { garments.forEach(x => { x.targetX = x.baseX; }); }, 850);
+}
+
+// =========================================================================
+// 5. Bind Host Messages & UI Listeners BEFORE WebGL2 Init (Fail-Safe)
+// =========================================================================
+syncSpecsUI();
+setLight(lightAzimuth, lightElevation);
+
+$('sLight').addEventListener('input', e => {
+  sfx('unlock');
+  setLight(Number(e.target.value) * Math.PI / 180);
+});
+$('bAudio').addEventListener('click', () => {
+  sfx('unlock');
+  setMutedState(!muted, true);
+  if (!muted) sfx('playSelectTick', 0);
+});
+$('bSpecs').addEventListener('click', () => {
+  specsOpen = !specsOpen;
+  syncSpecsUI();
+});
+$('bSwitch3D').addEventListener('click', () => {
+  sfx('unlock');
+  sfx('playSelectTick', 0);
+  postToHost({
+    type: 'wardrobe:rack:switch',
+    tier: 'tier1',
+    selectedId: currentSelectedId(),
+    muted,
+  });
+});
+$('bCloseRack').addEventListener('click', () => {
+  postToHost({ type: 'wardrobe:rack:close' });
+});
+$('spWearBtn').addEventListener('click', emitWearCurrent);
+$('bWearDock').addEventListener('click', emitWearCurrent);
+$('spDockBtn').addEventListener('click', () => inspectGarment(-1));
+fallbackScrim.addEventListener('click', () => {
+  if (inspectedIndex >= 0) inspectGarment(-1);
+});
+
+const handleRetryClick = () => {
+  const g = activeGarment();
+  if (g && g.loadError) loadGarmentImage(g, catalogSig, true);
+};
+$('dockRetryBtn').addEventListener('click', handleRetryClick);
+$('spRetryBtn').addEventListener('click', handleRetryClick);
+
+orb.addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  sfx('unlock');
+  orbDrag = true;
+  orb.classList.add('active');
+  orb.setPointerCapture(e.pointerId);
+});
+orb.addEventListener('pointermove', e => {
+  if (!orbDrag) return;
+  const st = toStage(e.clientX, e.clientY);
+  const lx = clamp((st.x - 0.5) / 0.36, -1.15, 1.15);
+  const ly = clamp((0.42 - st.y) / 0.48, -0.55, 0.75);
+  setLight(Math.atan2(lx, Math.max(0.22, Math.sqrt(Math.max(0.05, 1 - lx * lx * 0.55)))) - 0.54, ly);
+});
+const endOrb = () => { orbDrag = false; orb.classList.remove('active'); };
+orb.addEventListener('pointerup', endOrb);
+orb.addEventListener('pointercancel', endOrb);
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (inspectedIndex >= 0) {
+      inspectGarment(-1);
+    } else {
+      postToHost({ type: 'wardrobe:rack:close' });
+    }
+    return;
+  }
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || e.target?.isContentEditable) {
+    return;
+  }
+  if (e.key === 'ArrowRight' && garments.length) {
+    const next = (selectedIndex + 1) % garments.length;
+    selectGarment(next, true);
+    if (inspectedIndex >= 0 && garments[next].loaded && !garments[next].loadError) inspectGarment(next);
+  } else if (e.key === 'ArrowLeft' && garments.length) {
+    const next = (selectedIndex - 1 + garments.length) % garments.length;
+    selectGarment(next, true);
+    if (inspectedIndex >= 0 && garments[next].loaded && !garments[next].loadError) inspectGarment(next);
+  }
+});
+
+// Strict origin + source + navToken host message listener
+window.addEventListener('message', ev => {
+  if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
+  const msg = ev.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (navToken && msg.token !== navToken) return;
+
+  if (msg.type === 'wardrobe:rack:init') {
+    wearPending = false;
+    if (typeof msg.muted === 'boolean') setMutedState(msg.muted, false);
+    if (typeof msg.reducedMotion === 'boolean') reducedMotion = msg.reducedMotion;
+    if (typeof msg.hasUserModel === 'boolean') hasUserModel = msg.hasUserModel;
+    const resolved = typeof resolveRackGarments === 'function'
+      ? resolveRackGarments(msg.userItems)
+      : STUDIO_GARMENTS;
+    loadGarments(resolved, msg.selectedId || null);
+  } else if (msg.type === 'wardrobe:rack:wear-result') {
+    wearPending = false;
+    syncAvailabilityUI();
+    if (msg.ok === false) {
+      const fallbackMsg = msg.code === 'slots_full'
+        ? 'All 5 garment slots are full — remove one item in the mirror to add another.'
+        : 'Unable to apply this piece in the mirror right now.';
+      showDockToast(typeof msg.message === 'string' && msg.message.trim() ? msg.message.trim() : fallbackMsg, 5000);
+    }
+  }
+});
+
+window.addEventListener('resize', layout);
+
+// =========================================================================
+// 6. WebGL2 Raw Pipeline (Zero Dependencies)
+// =========================================================================
 const VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_uv;
 uniform vec2 u_anc, u_sz, u_hk, u_ptr, u_soff;
-uniform float u_sc, u_sw, u_vel, u_fl, u_ph, u_t, u_obl, u_ins, u_shd;
+uniform float u_sc, u_sw, u_vel, u_fl, u_ph, u_t, u_ins, u_shd;
 out vec2 v_uv; out vec3 v_pos; out float v_blg, v_yaw;
 void main(){
   v_uv = a_uv;
-  float v = a_uv.y, flex = smoothstep(.14, 1., v);
+  float v = a_uv.y, flex = smoothstep(.16, 1., v);
   vec2 sz = u_sz * u_sc;
   float lx = (a_uv.x - u_hk.x) * sz.x, ly = (a_uv.y - u_hk.y) * sz.y;
-  float wv = sin(v*5.6 - u_t*8.4 + u_ph)*u_vel*.22 + sin(u_t*3.1 + u_ph + a_uv.x*4.2 + v*3.4)*(.002 + u_fl*.008);
-  float ang = u_sw*(1. + flex*.26) + flex*flex*wv*2.4;
+  float wv = sin(v*5.6 - u_t*8.4 + u_ph)*u_vel*.22 + sin(u_t*3.1 + u_ph + a_uv.x*4.2 + v*3.4)*(.0016 + u_fl*.0075);
+  float ang = u_sw*(1. + flex*.26) + flex*flex*wv*2.3;
   float ca = cos(ang), sa = sin(ang);
-  float rx = lx*ca - ly*sa + flex*flex*wv*sz.x*1.05, ry = lx*sa + ly*ca;
+  float rx = lx*ca - ly*sa + flex*flex*wv*sz.x*1.02, ry = lx*sa + ly*ca;
   float cx = (a_uv.x - .5)*2.3;
-  float torso = max(0., 1. - cx*cx)*smoothstep(.08, .26, v)*(1. - .22*v);
-  float lz = (torso*.028 + flex*flex*sin(a_uv.x*6.283 + u_t*3.2 + u_ph)*(.0022 + abs(u_vel)*.024))*u_sc;
+  float torso = max(0., 1. - cx*cx)*smoothstep(.10, .28, v)*(1. - .22*v);
+  float lz = (torso*.028 + flex*flex*sin(a_uv.x*6.283 + u_t*3.2 + u_ph)*(.0020 + abs(u_vel)*.024))*u_sc;
   v_blg = torso;
-  float yaw = u_obl + u_ptr.x*(.042 + u_ins*.055) + u_sw*.16;
-  float pit = u_ptr.y*(.022 + u_ins*.032);
+  float yaw = u_ptr.x*(.040 + u_ins*.052) + u_sw*.16;
+  float pit = u_ptr.y*(.020 + u_ins*.030);
   v_yaw = yaw;
   float cy = cos(yaw), sy = sin(yaw), cp = cos(pit), sp = sin(pit);
   float px = rx*cy + lz*sy, pz = -rx*sy + lz*cy;
@@ -252,7 +975,7 @@ uniform sampler2D u_tex;
 uniform vec2 u_ts, u_ptr;
 uniform vec3 u_lp, u_shn;
 uniform vec4 u_wv;
-uniform float u_rgh, u_ani, u_fld, u_rmix, u_dim, u_ins;
+uniform float u_rgh, u_ani, u_fld, u_dim, u_ins;
 uniform int u_mid;
 out vec4 o;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -283,8 +1006,8 @@ void main(){
   }
   float gx = -s[0]+s[2]-2.*s[3]+2.*s[5]-s[6]+s[8];
   float gy = -s[0]-2.*s[1]-s[2]+s[6]+2.*s[7]+s[8];
-  float tm = smoothstep(.10, .24, uv.y), edgeM = smoothstep(.35, .92, tx.a);
-  vec2 nXY = vec2(-gx,-gy)*u_fld + (vec2((uv.x-.5)*1.3, (uv.y-.46)*.26) + weave(uv))*tm;
+  float tm = smoothstep(.14, .28, uv.y), edgeM = smoothstep(.35, .92, tx.a);
+  vec2 nXY = vec2(-gx,-gy)*u_fld + (vec2((uv.x-.5)*1.28, (uv.y-.48)*.26) + weave(uv))*tm;
   vec3 N = normalize(vec3(nXY.x, -nXY.y, 1.));
   float cy = cos(v_yaw*.75), sy = sin(v_yaw*.75);
   N = normalize(vec3(N.x*cy + N.z*sy, N.y, -N.x*sy + N.z*cy));
@@ -301,13 +1024,13 @@ void main(){
   float spec = exp(max(-((ht*ht)/(ax*ax)+(hb*hb)/(ay*ay))/max(ndh*ndh,.02), -24.))*ndl*mix(.28,.06,u_rgh);
   float fres = pow(1. - ndv, mix(2.4, 4.1, 1. - u_rgh));
   vec3 sheen = u_shn*fres*(.28 + .72*wndl)*mix(.44, .22, u_rgh);
-  vec3 amb = mix(vec3(.42,.43,.44), vec3(.62,.64,.66), .5 + .5*N.y);
+  vec3 amb = mix(vec3(.44,.45,.46), vec3(.64,.66,.68), .5 + .5*N.y);
   vec3 oak = vec3(.557,.431,.322)*(max(-N.y,0.)*.75 + smoothstep(.35,1.,uv.y)*.25)*(.48 + .38*wndl);
   vec3 lit = alb*(amb*.68 + vec3(1.05,1.03,.99)*(.95 + u_ins*.22)*oren*.92 + oak*.62)
            + (spec*mix(vec3(1,.98,.95), u_shn, .45) + sheen*(.52 + .45*lum(alb) + (u_mid==1?.36:0.)))*edgeM;
-  lit = (lit*mix(.85, 1., smoothstep(.05,.18,uv.y)) + u_shn*fres*u_ins*.11*edgeM);
+  lit = lit*mix(.88, 1., smoothstep(.04,.16,uv.y)) + u_shn*fres*u_ins*.11*edgeM;
   lit /= (vec3(1.) + lit*.16);
-  vec3 col = mix(alb, lit, u_rmix) * u_dim;
+  vec3 col = lit * u_dim;
   o = vec4(col*tx.a, tx.a);
 }`;
 
@@ -328,348 +1051,828 @@ const VS_Q = `#version 300 es
 precision highp float;
 const vec2 P[4]=vec2[](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1)); out vec2 q;
 void main(){ q=P[gl_VertexID]*.5+.5; gl_Position=vec4(P[gl_VertexID],0,1); }`;
+
 const FS_Q = `#version 300 es
 precision highp float;
 in vec2 q; uniform float u_a; out vec4 o;
 void main(){ float a=u_a*mix(.65,1.15,smoothstep(.15,.85,length((q-vec2(.5,.48))*vec2(1.2,1.)))); o=vec4(vec3(.075,.078,.072)*a,a); }`;
 
-const pG = prog(VS, FS_G), pS = prog(VS, FS_S), pQ = prog(VS_Q, FS_Q);
-const baseU = ['u_anc','u_sz','u_hk','u_sc','u_sw','u_vel','u_fl','u_ph','u_t','u_obl','u_ptr','u_ins','u_soff','u_shd','u_tex'];
-const uG = uMap(pG, [...baseU,'u_ts','u_lp','u_shn','u_rgh','u_ani','u_fld','u_wv','u_mid','u_rmix','u_dim']);
-const uS = uMap(pS, [...baseU,'u_blr','u_op']);
-const uQa = gl.getUniformLocation(pQ, 'u_a');
+function compileShader(ctx, type, src) {
+  const s = ctx.createShader(type);
+  ctx.shaderSource(s, src);
+  ctx.compileShader(s);
+  if (!ctx.getShaderParameter(s, ctx.COMPILE_STATUS)) {
+    const err = ctx.getShaderInfoLog(s);
+    ctx.deleteShader(s);
+    throw new Error(err || 'Shader compile error');
+  }
+  return s;
+}
 
-// Shared 12x20 grid VAO
-const vao = gl.createVertexArray(), scrimVao = gl.createVertexArray();
-gl.bindVertexArray(vao);
-const verts = new Float32Array((SX+1)*(SY+1)*2), idxArr = new Uint16Array(SX*SY*6);
-for (let y=0,vi=0; y<=SY; y++) for (let x=0; x<=SX; x++) { verts[vi++]=x/SX; verts[vi++]=y/SY; }
-for (let y=0,ii=0; y<SY; y++) for (let x=0; x<SX; x++) { const a=y*(SX+1)+x,b=a+1,c=a+SX+1,d=c+1; idxArr[ii++]=a; idxArr[ii++]=c; idxArr[ii++]=b; idxArr[ii++]=b; idxArr[ii++]=c; idxArr[ii++]=d; }
-gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
-gl.bindVertexArray(null);
+function linkProgram(ctx, vsSrc, fsSrc) {
+  const vs = compileShader(ctx, ctx.VERTEX_SHADER, vsSrc);
+  const fs = compileShader(ctx, ctx.FRAGMENT_SHADER, fsSrc);
+  const p = ctx.createProgram();
+  ctx.attachShader(p, vs);
+  ctx.attachShader(p, fs);
+  ctx.linkProgram(p);
+  ctx.deleteShader(vs);
+  ctx.deleteShader(fs);
+  if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) {
+    const err = ctx.getProgramInfoLog(p);
+    ctx.deleteProgram(p);
+    throw new Error(err || 'Program link error');
+  }
+  return p;
+}
 
-const garments = SPECS.map((s, idx) => ({
-  idx, id: s[0], name: s[1], file: s[2], material: s[3], matId: s[4], baseX: s[5],
-  x: s[5], targetX: s[5], vx: 0, swing: 0, swingVel: 0, flutter: 0, phase: idx*1.37 + .4,
-  inspect: 0, inspectVel: 0, dim: 1, sheen: s[6], rough: s[7], aniso: s[8], fold: s[9], weave: s[10], desc: s[11],
-  wNorm: .08, hNorm: .4, hookU: .5, hookV: .08, tex: null, texW: 1, texH: 1, aBuf: null, loaded: false, touch: idx
-}));
-let texturesLoaded = 0;
+function initGLResources() {
+  if (!gl) return false;
+  try {
+    const uMap = (p, ks) => Object.fromEntries(ks.map(k => [k, gl.getUniformLocation(p, k)]));
+    pG = linkProgram(gl, VS, FS_G);
+    pS = linkProgram(gl, VS, FS_S);
+    pQ = linkProgram(gl, VS_Q, FS_Q);
+    const baseU = ['u_anc','u_sz','u_hk','u_sc','u_sw','u_vel','u_fl','u_ph','u_t','u_ptr','u_ins','u_soff','u_shd','u_tex'];
+    uG = uMap(pG, [...baseU,'u_ts','u_lp','u_shn','u_rgh','u_ani','u_fld','u_wv','u_mid','u_dim']);
+    uS = uMap(pS, [...baseU,'u_blr','u_op']);
+    uQa = gl.getUniformLocation(pQ, 'u_a');
 
-// Offscreen texture preprocessing: 24px transparent margin + rail-bar strip + inward RGB de-fringe + alpha hit buffer
-for (const g of garments) {
-  const img = new Image(); img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const sw = img.naturalWidth, sh2 = img.naturalHeight, w = sw + PAD*2, h = sh2 + PAD*2;
-    g.texW = w; g.texH = h; g.wNorm = w / 1920; g.hNorm = h / 1080;
-    const oc = document.createElement('canvas'); oc.width = w; oc.height = h;
-    const ctx = oc.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, PAD, PAD);
-    const id = ctx.getImageData(0, 0, w, h), d = id.data;
+    vao = gl.createVertexArray();
+    scrimVao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
 
-    // Detect hook center in rows 12..36 of source image
-    let sx = 0, cn = 0;
-    for (let y = PAD+12; y < PAD+Math.min(38, sh2); y++)
-      for (let x = PAD; x < PAD+sw; x++) if (d[(y*w+x)*4+3] > 110) { sx += x; cn++; }
-    const hookX = cn > 4 ? sx / cn : w * .5;
-    g.hookU = hookX / w; g.hookV = (PAD + Math.min(9, sh2*.024)) / h;
-
-    // Strip baked horizontal rail bar (top 11px of source spanning >60% width), keeping hook intact
-    for (let y = PAD; y < PAD+Math.min(12, sh2); y++) {
-      let cov = 0;
-      for (let x = PAD; x < PAD+sw; x++) if (d[(y*w+x)*4+3] > 80) cov++;
-      if (cov > sw * .60) for (let x = PAD; x < PAD+sw; x++) {
-        const dist = Math.abs(x - hookX) / sw;
-        if (dist > .055) { const p = (y*w+x)*4; d[p+3] = dist < .075 ? Math.round(d[p+3]*(1-(dist-.055)/.02)) : 0; }
+    const verts = new Float32Array((SX + 1) * (SY + 1) * 2);
+    const idxArr = new Uint16Array(SX * SY * 6);
+    for (let y = 0, vi = 0; y <= SY; y++) {
+      for (let x = 0; x <= SX; x++) {
+        verts[vi++] = x / SX;
+        verts[vi++] = y / SY;
       }
     }
-
-    // Clean outer 3px concrete-wall cutout rim (preserves hook & raw-milk overshirt)
-    const orig = new Uint8ClampedArray(d), aBuf = new Uint8Array(w*h);
-    const isOut = (x, y) => x < 0 || y < 0 || x >= w || y >= h || orig[(y*w+x)*4+3] < 48;
-    const nearEdge = (x, y, r) => isOut(x-r,y)||isOut(x+r,y)||isOut(x,y-r)||isOut(x,y+r)||isOut(x-r,y-r)||isOut(x+r,y+r);
-    for (let y = 1; y < h-1; y++) for (let x = 1; x < w-1; x++) {
-      const i = y*w+x, p = i*4, a = orig[p+3];
-      if (a < 32) { d[p+3] = 0; continue; }
-      const hookZone = y < PAD + 44 && Math.abs(x - hookX) < 13;
-      if (!hookZone) {
-        const r = orig[p], gr = orig[p+1], b = orig[p+2];
-        const lum = 0.299*r + 0.587*gr + 0.114*b, sat = Math.max(r,gr,b) - Math.min(r,gr,b);
-        const concreteSpill = g.id !== 'overshirt' && lum > 168 && sat < 34;
-        if (nearEdge(x, y, 1) || (concreteSpill && (nearEdge(x, y, 3) || nearEdge(x, y, 5)))) { d[p+3] = 0; continue; }
-        if (nearEdge(x, y, 2)) d[p+3] = Math.round(a * 0.55);
+    for (let y = 0, ii = 0; y < SY; y++) {
+      for (let x = 0; x < SX; x++) {
+        const a = y * (SX + 1) + x, b = a + 1, c = a + SX + 1, d = c + 1;
+        idxArr[ii++] = a; idxArr[ii++] = c; idxArr[ii++] = b;
+        idxArr[ii++] = b; idxArr[ii++] = c; idxArr[ii++] = d;
       }
-      aBuf[i] = d[p+3];
     }
-    g.aBuf = aBuf; ctx.putImageData(id, 0, 0);
+    idxCount = idxArr.length;
 
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, oc);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    g.tex = tex; g.loaded = true; texturesLoaded++;
+    vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    ebo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return true;
+  } catch (err) {
+    console.warn('WebGL2 setup failed, activating HTML/CSS fallback:', err);
+    return false;
+  }
+}
+
+function uploadGarmentTexture(g) {
+  if (!gl || fallbackActive || !g.compositeCanvas) return;
+  if (g.tex) { try { gl.deleteTexture(g.tex); } catch {} g.tex = null; }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.compositeCanvas);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  g.tex = tex;
+}
+
+function disposeGarmentTextures() {
+  if (!gl) return;
+  for (const g of garments) {
+    if (g.tex) {
+      try { gl.deleteTexture(g.tex); } catch {}
+      g.tex = null;
+    }
+  }
+}
+
+// =========================================================================
+// 7. Offscreen Garment Preprocessor: Bounded Auto-Matting + Walnut Hanger
+// =========================================================================
+function floodFillWhiteBg(imgData, w, h) {
+  const d = imgData.data;
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const stack = new Int32Array(total);
+  let sp = 0;
+
+  const isBg = idx => {
+    const p = idx * 4;
+    if (d[p + 3] < 16) return true;
+    const r = d[p], g = d[p + 1], b = d[p + 2];
+    const minRGB = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const maxRGB = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    return minRGB >= 238 && (maxRGB - minRGB) <= 18;
   };
-  img.src = g.file;
+
+  const push = idx => {
+    if (!visited[idx] && isBg(idx)) {
+      visited[idx] = 1;
+      stack[sp++] = idx;
+    }
+  };
+
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 1; y < h - 1; y++) { push(y * w); push(y * w + (w - 1)); }
+
+  while (sp > 0) {
+    const idx = stack[--sp];
+    d[idx * 4 + 3] = 0;
+    const x = idx % w, y = (idx - x) / w;
+    if (x > 0) push(idx - 1);
+    if (x + 1 < w) push(idx + 1);
+    if (y > 0) push(idx - w);
+    if (y + 1 < h) push(idx + w);
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (visited[idx]) continue;
+      if (!(visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) continue;
+      const p = idx * 4;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      const minRGB = Math.min(r, g, b), maxRGB = Math.max(r, g, b);
+      if (minRGB >= 218 && (maxRGB - minRGB) <= 24) {
+        d[p + 3] = Math.round(d[p + 3] * 0.35);
+      }
+    }
+  }
 }
 
-// State
-let inspectedIndex = -1, hovered = -1, dragged = -1, touchSeq = 10;
-let relightEnabled = true, relightMix = 1, obliqueDeg = 0, obliqueTarget = 0;
-const ptr = { x: 0, y: 0, tx: 0, ty: 0 }, lightPos = [0.82, 0.25, 0.55];
-let lightAz = 25 * Math.PI / 180, lightEl = 0.25;
+function drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment) {
+  ctx.save();
+  const hookRadius = clamp(shoulderHalfW * 0.145, 11, 18);
+  const stemBottomY = neckY + 4;
+  const archCenterY = hookTipY + hookRadius;
 
-function setLight(rad, elev = lightEl) {
-  lightAz = rad; lightEl = clamp(elev, -0.55, 0.75);
-  const az = rad + 0.54;
-  lightPos[0] = Math.sin(az) * 0.99;
-  lightPos[1] = lightEl;
-  lightPos[2] = Math.max(0.24, Math.cos(az) * 0.72 + 0.24);
-  const deg = Math.round(rad * 180 / Math.PI);
-  $('sLight').value = String(clamp(deg, -180, 180));
-  $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
-  orb.style.left = `${(clamp(.5 + lightPos[0]*.36, .06, .94)*100).toFixed(2)}%`;
-  orb.style.top = `${(clamp(.42 - lightPos[1]*.48, .09, .84)*100).toFixed(2)}%`;
-  orb.dataset.label = `LIGHT · ${deg >= 0 ? '+' : ''}${deg}°`;
+  // Drop shadow behind hook
+  ctx.save();
+  ctx.strokeStyle = 'rgba(12, 12, 11, 0.34)';
+  ctx.lineWidth = 4.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx + 1.2, stemBottomY);
+  ctx.lineTo(cx + 1.2, archCenterY + 2);
+  ctx.arc(cx + 1.2, archCenterY, hookRadius, Math.PI * 0.52, -Math.PI * 0.88, true);
+  ctx.stroke();
+  ctx.restore();
+
+  // Brushed-steel hook
+  const steelGrad = ctx.createLinearGradient(cx - hookRadius, hookTipY, cx + hookRadius, stemBottomY);
+  steelGrad.addColorStop(0.0, '#727673');
+  steelGrad.addColorStop(0.32, '#DFE2DD');
+  steelGrad.addColorStop(0.58, '#8E938E');
+  steelGrad.addColorStop(0.82, '#C8CCC6');
+  steelGrad.addColorStop(1.0, '#5E625F');
+
+  ctx.strokeStyle = steelGrad;
+  ctx.lineWidth = 3.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx, stemBottomY);
+  ctx.lineTo(cx, archCenterY + hookRadius * 0.72);
+  ctx.bezierCurveTo(
+    cx, archCenterY + hookRadius * 0.15,
+    cx + hookRadius * 1.05, archCenterY + hookRadius * 0.32,
+    cx + hookRadius * 0.96, archCenterY - hookRadius * 0.18
+  );
+  ctx.arc(cx, archCenterY, hookRadius * 0.96, -0.18, -Math.PI * 0.92, true);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 253, 248, 0.45)';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(cx - 0.7, stemBottomY - 3);
+  ctx.lineTo(cx - 0.7, archCenterY + hookRadius * 0.65);
+  ctx.stroke();
+
+  // Steel collar ferrule
+  ctx.fillStyle = '#9BA09B';
+  ctx.fillRect(cx - 3.6, neckY - 3.5, 7.2, 5.5);
+
+  // Warm walnut wooden wishbone tucked behind collar/neckline
+  const armW = Math.max(46, shoulderHalfW);
+  const thickCtr = clamp(armW * 0.14, 12, 19);
+  const thickTip = clamp(armW * 0.085, 8, 12);
+  const leftX = cx - armW;
+  const rightX = cx + armW;
+  const tipY = neckY + shoulderDrop;
+
+  ctx.beginPath();
+  ctx.moveTo(cx, neckY);
+  ctx.bezierCurveTo(cx + armW * 0.34, neckY + shoulderDrop * 0.08, cx + armW * 0.76, tipY - shoulderDrop * 0.32, rightX, tipY);
+  ctx.quadraticCurveTo(rightX + 4, tipY + thickTip * 0.55, rightX - 4, tipY + thickTip);
+  ctx.bezierCurveTo(cx + armW * 0.72, tipY - shoulderDrop * 0.24 + thickTip, cx + armW * 0.30, neckY + thickCtr + shoulderDrop * 0.06, cx, neckY + thickCtr);
+  ctx.bezierCurveTo(cx - armW * 0.30, neckY + thickCtr + shoulderDrop * 0.06, cx - armW * 0.72, tipY - shoulderDrop * 0.24 + thickTip, leftX + 4, tipY + thickTip);
+  ctx.quadraticCurveTo(leftX - 4, tipY + thickTip * 0.55, leftX, tipY);
+  ctx.bezierCurveTo(cx - armW * 0.76, tipY - shoulderDrop * 0.32, cx - armW * 0.34, neckY + shoulderDrop * 0.08, cx, neckY);
+  ctx.closePath();
+
+  const woodGrad = ctx.createLinearGradient(leftX, neckY, rightX, tipY + thickCtr);
+  woodGrad.addColorStop(0.00, '#442E1E');
+  woodGrad.addColorStop(0.22, '#6A4932');
+  woodGrad.addColorStop(0.48, '#855E42');
+  woodGrad.addColorStop(0.76, '#5D3F2A');
+  woodGrad.addColorStop(1.00, '#3D281A');
+  ctx.fillStyle = woodGrad;
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(28, 17, 10, 0.22)';
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 4; i++) {
+    const dy = 3 + i * 4.2;
+    ctx.beginPath();
+    ctx.moveTo(leftX, tipY + dy * 0.65);
+    ctx.quadraticCurveTo(cx, neckY + dy, rightX, tipY + dy * 0.65);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(242, 218, 190, 0.28)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(leftX + 3, tipY + 1.2);
+  ctx.quadraticCurveTo(cx, neckY + 1.2, rightX - 3, tipY + 1.2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(18, 11, 6, 0.45)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(leftX + 5, tipY + thickTip - 0.8);
+  ctx.quadraticCurveTo(cx, neckY + thickCtr - 0.8, rightX - 5, tipY + thickTip - 0.8);
+  ctx.stroke();
+  ctx.restore();
+
+  if (isStrapGarment) {
+    ctx.fillStyle = 'rgba(26, 16, 10, 0.42)';
+    const nOff = armW * 0.68;
+    const ny = neckY + shoulderDrop * 0.60;
+    ctx.fillRect(cx - nOff - 2, ny - 1, 4, 4);
+    ctx.fillRect(cx + nOff - 2, ny - 1, 4, 4);
+  }
+  ctx.restore();
 }
-setLight(lightAz, lightEl);
 
-function layout() {
-  const vw = innerWidth, vh = innerHeight;
-  let w = Math.max(vw, vh * (16/9)), h = w * (9/16);
-  if (vw < h * .68) { w = Math.max(vw / .48, vh*(16/9)*.75); h = w * (9/16); }
-  film.style.width = `${Math.round(w)}px`; film.style.height = `${Math.round(h)}px`;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = Math.max(1, Math.round(w*dpr)); canvas.height = Math.max(1, Math.round(h*dpr));
-  gl.viewport(0, 0, canvas.width, canvas.height);
+function preprocessGarmentImage(g, img) {
+  const rawW = img.naturalWidth || img.width || 0;
+  const rawH = img.naturalHeight || img.height || 0;
+  if (rawW <= 0 || rawH <= 0) return false;
+
+  // Strictly bound BOTH width & height <= 640px before allocating offscreen canvas
+  const scaleDown = Math.min(1, MAX_UPLOAD_DIM / rawW, MAX_UPLOAD_DIM / rawH);
+  const sw = clamp(Math.round(rawW * scaleDown), 32, MAX_UPLOAD_DIM);
+  const sh = clamp(Math.round(rawH * scaleDown), 32, MAX_UPLOAD_DIM);
+
+  const srcC = document.createElement('canvas');
+  srcC.width = sw;
+  srcC.height = sh;
+  const sCtx = srcC.getContext('2d', { willReadFrequently: true });
+  if (!sCtx) return false;
+  sCtx.drawImage(img, 0, 0, sw, sh);
+
+  let srcId;
+  try {
+    srcId = sCtx.getImageData(0, 0, sw, sh);
+  } catch {
+    return false;
+  }
+
+  if (g.isUserUpload && g.needsMatting) {
+    floodFillWhiteBg(srcId, sw, sh);
+    sCtx.putImageData(srcId, 0, 0);
+  }
+
+  const d = srcId.data;
+  let minX = sw, minY = sh, maxX = -1, maxY = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      if (d[(y * sw + x) * 4 + 3] > 28) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) {
+    minX = 0; minY = 0; maxX = sw - 1; maxY = sh - 1;
+  }
+
+  const gw = maxX - minX + 1;
+  const gh = maxY - minY + 1;
+
+  const topRows = Math.max(10, Math.round(gh * 0.12));
+  let sumX = 0, cnt = 0, centerHits = 0, totalCenter = 0;
+  const cLo = minX + Math.round(gw * 0.38);
+  const cHi = minX + Math.round(gw * 0.62);
+  for (let y = minY; y < minY + topRows; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const a = d[(y * sw + x) * 4 + 3];
+      if (a > 70) { sumX += (x - minX); cnt++; }
+      if (x >= cLo && x <= cHi) {
+        totalCenter++;
+        if (a > 70) centerHits++;
+      }
+    }
+  }
+  const collarLocalX = cnt > 12 ? clamp(sumX / cnt, gw * 0.38, gw * 0.62) : gw * 0.5;
+  const isStrapGarment = totalCenter > 0 && (centerHits / totalCenter) < 0.14;
+
+  const shRow = minY + Math.min(gh - 1, Math.round(gh * 0.16));
+  let shLeft = gw, shRight = 0;
+  for (let x = minX; x <= maxX; x++) {
+    if (d[(shRow * sw + x) * 4 + 3] > 70) {
+      const lx = x - minX;
+      if (lx < shLeft) shLeft = lx;
+      if (lx > shRight) shRight = lx;
+    }
+  }
+  const shoulderSpan = shRight > shLeft + 24 ? (shRight - shLeft) : gw * 0.72;
+
+  // Composite canvas with 24px margin + hook headroom, also bounded <= 768px
+  const hookRise = clamp(Math.round(gh * 0.115), 44, 68);
+  const cw = clamp(gw + PAD * 2, 64, MAX_UPLOAD_DIM + PAD * 2);
+  const ch = clamp(gh + hookRise + PAD * 2, 64, MAX_UPLOAD_DIM + hookRise + PAD * 2);
+  const gx = PAD;
+  const gy = PAD + hookRise;
+  const cx = gx + collarLocalX;
+  const hookTipY = PAD + 9;
+  const neckY = gy + (isStrapGarment ? Math.round(gh * 0.045) : Math.round(gh * 0.015));
+  const shoulderHalfW = clamp(shoulderSpan * (isStrapGarment ? 0.44 : 0.37), 42, gw * 0.44);
+  const shoulderDrop = clamp(Math.round(gh * (isStrapGarment ? 0.055 : 0.072)), 18, 40);
+
+  const oc = document.createElement('canvas');
+  oc.width = cw;
+  oc.height = ch;
+  const ctx = oc.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+
+  drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment);
+  ctx.drawImage(srcC, minX, minY, gw, gh, gx, gy, gw, gh);
+
+  const finalData = ctx.getImageData(0, 0, cw, ch).data;
+  const aBuf = new Uint8Array(cw * ch);
+  for (let i = 0; i < aBuf.length; i++) aBuf[i] = finalData[i * 4 + 3];
+
+  const compAspect = cw / ch;
+  const bodyRatio = ch / Math.max(1, gh);
+  let hNorm;
+  if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.15 && g.heightRatio <= 0.72) {
+    hNorm = clamp(g.heightRatio * bodyRatio, 0.38, 0.62);
+  } else if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.72 && g.heightRatio < 2.2) {
+    hNorm = clamp(0.45 * g.heightRatio, 0.38, 0.62);
+  } else {
+    hNorm = clamp((ch / 1080) * 0.86, 0.40, 0.58);
+  }
+  let wNorm = hNorm * compAspect / STAGE_ASPECT;
+  if (wNorm > 0.235) {
+    const shrink = 0.235 / wNorm;
+    wNorm *= shrink;
+    hNorm *= shrink;
+  }
+
+  g.compositeCanvas = oc;
+  g.texW = cw;
+  g.texH = ch;
+  g.wNorm = wNorm;
+  g.hNorm = hNorm;
+  g.hookU = cx / cw;
+  g.hookV = (hookTipY + 4) / ch;
+  g.aBuf = aBuf;
+  return true;
 }
-addEventListener('resize', layout); layout();
 
-const poseOf = g => {
-  const t = g.inspect, scale = 1 + t * .38;
-  const iy = Math.max(.08, .50 - g.hNorm * scale * .48);
+// =========================================================================
+// 8. Garment Catalog Resolution & Image Loading (With Explicit Retry State)
+// =========================================================================
+function buildGarmentRecord(spec, idx, count) {
+  const matKey = String(spec.material || 'wool').toLowerCase();
+  const preset = MATERIAL_PRESETS[matKey] || MATERIAL_PRESETS.wool;
+  const pbr = spec.pbr || {};
+  const phys = spec.physics || {};
+  const fallbackX = count <= 1 ? RAIL_CTR : RAIL_MIN + 0.028 + (idx / (count - 1)) * (RAIL_MAX - RAIL_MIN - 0.056);
+  const railX = clamp(Number.isFinite(spec.railNormX) ? spec.railNormX : fallbackX, RAIL_MIN, RAIL_MAX);
+
   return {
-    ax: g.x + (.50 - g.x)*t, ay: RAIL_Y + (iy - RAIL_Y)*t, scale, t,
-    yaw: obliqueDeg*Math.PI/180 + ptr.x*(.042 + t*.055) + g.swing*.16
+    idx,
+    id: String(spec.id || `garment-${idx}`),
+    title: String(spec.title || spec.name || `Garment ${idx + 1}`),
+    subtitle: String(spec.subtitle || spec.description || `${matKey} editorial piece`),
+    material: matKey,
+    matId: preset.matId,
+    cutoutUrl: String(spec.cutoutUrl || ''),
+    demoUrl: spec.demoUrl != null ? String(spec.demoUrl) : null,
+    isUserUpload: Boolean(spec.isUserUpload),
+    needsMatting: Boolean(spec.needsMatting),
+    widthRatio: spec.widthRatio,
+    heightRatio: spec.heightRatio,
+    baseX: railX,
+    x: railX,
+    targetX: railX,
+    vx: 0,
+    swing: 0,
+    swingVel: 0,
+    flutter: 0,
+    phase: idx * 1.37 + 0.4,
+    inspect: 0,
+    inspectVel: 0,
+    dim: 1,
+    sheen: parseSheen(pbr.sheenColor ?? pbr.sheen, preset.sheen),
+    rough: clamp((Number(pbr.roughness ?? pbr.rough ?? preset.rough)) - (Number(pbr.clearcoat) || 0) * 0.35, 0.14, 0.94),
+    aniso: clamp(Number(pbr.anisotropy ?? pbr.aniso ?? preset.aniso), 0.0, 1.0),
+    fold: clamp(Number(pbr.foldStrength ?? pbr.fold ?? preset.fold), 0.6, 2.6),
+    weave: Array.isArray(pbr.weave) && pbr.weave.length === 4 ? pbr.weave : preset.weave,
+    stiffness: clamp(Number(phys.stiffness ?? (1.15 / Math.sqrt(Math.max(0.25, Number(phys.massKg) || 1)))), 0.65, 1.55),
+    damping: clamp(Number(phys.damping ?? ((Number(phys.drag) || 1.7) / 1.7)), 0.65, 1.75),
+    flutterGain: clamp(0.68 + (Number(phys.bendCompliance) || 0.008) * 20, 0.68, 1.45),
+    wNorm: 0.15,
+    hNorm: 0.46,
+    hookU: 0.5,
+    hookV: 0.06,
+    tex: null,
+    texW: 1,
+    texH: 1,
+    aBuf: null,
+    compositeCanvas: null,
+    fallbackUrl: null,
+    loading: true,
+    loaded: false,
+    loadError: false,
+    retryCount: 0,
+    touch: idx + 1,
+  };
+}
+
+function loadGarmentImage(g, loadToken, isRetry = false) {
+  g.loading = true;
+  g.loadError = false;
+  g.loaded = false;
+  if (isRetry) g.retryCount++;
+  syncAvailabilityUI();
+
+  const img = new Image();
+  if (!/^(?:data|blob):/i.test(g.cutoutUrl)) img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (catalogSig !== loadToken) return;
+    const ok = preprocessGarmentImage(g, img);
+    g.loading = false;
+    if (!ok) {
+      g.loadError = true;
+      g.loaded = false;
+      syncAvailabilityUI();
+      if (fallbackActive) renderFallbackRack();
+      return;
+    }
+    g.loadError = false;
+    g.loaded = true;
+    texturesLoaded = garments.filter(x => x.loaded).length;
+    if (gl && !fallbackActive) {
+      uploadGarmentTexture(g);
+    } else {
+      try { g.fallbackUrl = g.compositeCanvas.toDataURL('image/png'); } catch {}
+      renderFallbackRack();
+    }
+    syncAvailabilityUI();
+  };
+  img.onerror = () => {
+    if (catalogSig !== loadToken) return;
+    g.loading = false;
+    g.loaded = false;
+    g.loadError = true;
+    syncAvailabilityUI();
+    if (fallbackActive) renderFallbackRack();
+  };
+  if (isRetry && !/^(?:data|blob):/i.test(g.cutoutUrl)) {
+    const sep = g.cutoutUrl.includes('?') ? '&' : '?';
+    img.src = `${g.cutoutUrl}${sep}_r=${Date.now()}`;
+  } else {
+    img.src = g.cutoutUrl;
+  }
+}
+
+function loadGarments(rawList, preferredSelectedId = null) {
+  const list = Array.isArray(rawList) && rawList.length ? rawList : STUDIO_GARMENTS;
+  const sig = list.map(g => `${g.id}|${g.cutoutUrl}|${g.railNormX ?? ''}|${g.isUserUpload ? 1 : 0}`).join(';');
+  if (sig === catalogSig && garments.length) {
+    if (preferredSelectedId) selectGarment(preferredSelectedId, false);
+    return;
+  }
+
+  catalogSig = sig;
+  inspectedIndex = -1;
+  hovered = -1;
+  dragged = -1;
+  closeSpecimenCard();
+  disposeGarmentTextures();
+
+  garments = list.map((spec, i) => buildGarmentRecord(spec, i, list.length));
+  texturesLoaded = 0;
+
+  if (preferredSelectedId) {
+    const found = garments.findIndex(g => g.id === preferredSelectedId);
+    selectedIndex = found >= 0 ? found : 0;
+  } else {
+    selectedIndex = clamp(selectedIndex, 0, Math.max(0, garments.length - 1));
+  }
+  syncAvailabilityUI(selectedIndex);
+
+  for (const g of garments) loadGarmentImage(g, sig, false);
+}
+
+// =========================================================================
+// 9. Pose Math, Alpha Hit-Testing & Canvas Pointer Interactions
+// =========================================================================
+const poseOf = g => {
+  const t = g.inspect;
+  const scale = 1 + t * 0.36;
+  const iy = Math.max(0.09, 0.48 - g.hNorm * scale * 0.46);
+  const pScale = reducedMotion ? 0.25 : 1.0;
+  return {
+    ax: g.x + (0.50 - g.x) * t,
+    ay: RAIL_Y + (iy - RAIL_Y) * t,
+    scale,
+    t,
+    yaw: ptr.x * (0.040 + t * 0.052) * pScale + g.swing * 0.16,
   };
 };
 
-// Pixel-accurate alpha hit-testing (alpha > 0.1)
+// Pixel-accurate alpha hit-testing (alpha > 0.1 => byte > 25); ignores failed/unloaded pieces
 function hitTest(sx, sy) {
-  const order = [...garments].sort((a,b) => a.idx===inspectedIndex ? -1 : b.idx===inspectedIndex ? 1 : b.touch - a.touch);
+  const order = [...garments].sort((a, b) =>
+    a.idx === inspectedIndex ? -1 : b.idx === inspectedIndex ? 1 : b.touch - a.touch
+  );
   for (const g of order) {
-    if (!g.loaded || !g.aBuf) continue;
+    if (!g.loaded || g.loadError || !g.aBuf) continue;
     const { ax, ay, scale, yaw, t } = poseOf(g);
-    const invP = 1.65 / Math.max(.55, 1.65 - t*.18);
-    const ux = ((sx - ax)/invP) / Math.max(.32, Math.cos(yaw)), dy = (sy - ay)/invP;
+    const invP = 1.65 / Math.max(0.55, 1.65 - t * 0.18);
+    const ux = ((sx - ax) / invP) / Math.max(0.32, Math.cos(yaw));
+    const dy = (sy - ay) / invP;
     const ca = Math.cos(-g.swing), sa = Math.sin(-g.swing);
-    const u = (ux*ca - dy*sa)/(g.wNorm*scale) + g.hookU, v = (ux*sa + dy*ca)/(g.hNorm*scale) + g.hookV;
+    const u = (ux * ca - dy * sa) / (g.wNorm * scale) + g.hookU;
+    const v = (ux * sa + dy * ca) / (g.hNorm * scale) + g.hookV;
     if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-    const px = clamp(Math.floor(u*g.texW), 0, g.texW-1), py = clamp(Math.floor(v*g.texH), 0, g.texH-1);
-    if (g.aBuf[py*g.texW + px] > 25) return g.idx;
+    const px = clamp(Math.floor(u * g.texW), 0, g.texW - 1);
+    const py = clamp(Math.floor(v * g.texH), 0, g.texH - 1);
+    if (g.aBuf[py * g.texW + px] > 25) return g.idx;
   }
   return -1;
 }
 
-const toStage = (cx, cy) => { const r = film.getBoundingClientRect(); return { x: (cx-r.left)/r.width, y: (cy-r.top)/r.height }; };
-const panX = x => clamp((x - RAIL_CTR) * 4.6, -.85, .85);
-
-function inspectGarment(i) {
-  const next = (i != null && i >= 0 && i < garments.length) ? i : -1;
-  if (next === inspectedIndex) return;
-  const prev = inspectedIndex; inspectedIndex = next;
-  if (next >= 0) {
-    const g = garments[next]; g.touch = ++touchSeq; g.swingVel += (next%2 ? -.45 : .45); g.flutter = 1;
-    sfx('playSelectTick', panX(g.x)); sfx('playLiftWhoosh', 1, panX(g.x)); sfx('playFabricRustle', g.material, .55, panX(g.x));
-    $('spTag').textContent = `SPECIMEN · ${g.material.toUpperCase()} · 2.5D PBR`;
-    $('spName').textContent = g.name; $('spMeta').textContent = g.desc;
-    $('specimen').classList.add('open');
-  } else {
-    if (prev >= 0) garments[prev].swingVel += .35;
-    sfx('playLiftWhoosh', -1, prev >= 0 ? panX(garments[prev].x) : 0);
-    $('specimen').classList.remove('open');
-  }
-}
-
-function setObliqueAngle(deg) {
-  obliqueTarget = clamp(Number(deg) || 0, 0, 45);
-  $('sOblique').value = String(obliqueTarget); $('vOblique').textContent = `${obliqueTarget.toFixed(1)}°`;
-  const r = $('mRegime');
-  r.className = 'regime ' + (obliqueTarget <= 18 ? 'sweet' : obliqueTarget <= 28 ? 'edge' : 'limit');
-  r.textContent = `${Math.round(obliqueTarget)}° · ${obliqueTarget <= 18 ? 'EDITORIAL' : obliqueTarget <= 28 ? 'PARALLAX EDGE' : 'FLAT LIMIT'}`;
-}
-
-// Pointer interactions: drag rail + neighbor push + click/dblclick/long-press lift
-let pDown = null, lpT = 0, lastClick = { idx: -1, t: 0 }, tSlide = 0, tRustle = 0, tClack = 0;
-
 canvas.addEventListener('pointerdown', e => {
   sfx('unlock');
-  const st = toStage(e.clientX, e.clientY), hit = hitTest(st.x, st.y);
-  if (hit < 0) { if (inspectedIndex >= 0) inspectGarment(-1); return; }
+  const st = toStage(e.clientX, e.clientY);
+  const hit = hitTest(st.x, st.y);
+  if (hit < 0) {
+    if (inspectedIndex >= 0) inspectGarment(-1);
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
-  const g = garments[hit]; g.touch = ++touchSeq;
+  selectGarment(hit, true);
+  const g = garments[hit];
+  g.touch = ++touchSeq;
   pDown = { idx: hit, cx: e.clientX, cy: e.clientY, lx: st.x, lt: performance.now(), off: g.x - st.x, moved: false, lp: false };
   clearTimeout(lpT);
-  if (inspectedIndex !== hit) lpT = setTimeout(() => { if (pDown && !pDown.moved && pDown.idx === hit) { pDown.lp = true; inspectGarment(hit); } }, 300);
+  if (inspectedIndex !== hit) {
+    lpT = setTimeout(() => {
+      if (pDown && !pDown.moved && pDown.idx === hit) {
+        pDown.lp = true;
+        inspectGarment(hit);
+      }
+    }, 300);
+  }
 });
 
 canvas.addEventListener('pointermove', e => {
   const st = toStage(e.clientX, e.clientY);
-  ptr.tx = (st.x - .5)*2; ptr.ty = (st.y - .5)*2;
+  ptr.tx = (st.x - 0.5) * 2;
+  ptr.ty = (st.y - 0.5) * 2;
   if (!pDown) {
     const h = hitTest(st.x, st.y);
-    if (h !== hovered) { hovered = h; canvas.classList.toggle('hover-garment', h >= 0); if (h >= 0) garments[h].flutter = Math.max(garments[h].flutter, .35); }
+    if (h !== hovered) {
+      hovered = h;
+      canvas.classList.toggle('hover-garment', h >= 0);
+      if (h >= 0) {
+        if (!reducedMotion) garments[h].flutter = Math.max(garments[h].flutter, 0.32);
+        if (inspectedIndex < 0) syncAvailabilityUI(h);
+      } else if (inspectedIndex < 0) {
+        syncAvailabilityUI(selectedIndex);
+      }
+    }
     return;
   }
-  if (Math.hypot(e.clientX - pDown.cx, e.clientY - pDown.cy) > 6) { pDown.moved = true; clearTimeout(lpT); }
-  const g = garments[pDown.idx], now = performance.now(), dt = Math.max(.008, (now - pDown.lt)/1000), dx = st.x - pDown.lx;
-  if (inspectedIndex === pDown.idx) {
-    g.swingVel += (dx/dt)*.45; g.flutter = Math.min(1.2, g.flutter + Math.abs(dx)*8);
-    if (Math.abs(dx) > .008 && now - tRustle > 180) { tRustle = now; sfx('playFabricRustle', g.material, Math.min(.8, Math.abs(dx)*18), 0); }
-  } else if (pDown.moved) {
-    dragged = pDown.idx; canvas.classList.add('dragging');
-    const des = clamp(st.x + pDown.off, RAIL_MIN, RAIL_MAX), spd = (des - g.targetX)/dt;
-    g.targetX = des; g.vx = spd*.45; g.swingVel -= clamp(spd*2.4, -3.5, 3.5)*dt*5.2; g.flutter = Math.min(1.3, g.flutter + Math.abs(dx)*16);
-    if (Math.abs(spd) > .06 && now - tSlide > 105) { tSlide = now; sfx('playHangerSlide', Math.min(.95, Math.abs(spd)*1.4), panX(g.x)); }
-    if (Math.abs(spd) > .14 && now - tRustle > 190) { tRustle = now; sfx('playFabricRustle', g.material, Math.min(.85, Math.abs(spd)*1.1), panX(g.x)); }
+  if (Math.hypot(e.clientX - pDown.cx, e.clientY - pDown.cy) > 6) {
+    pDown.moved = true;
+    clearTimeout(lpT);
   }
-  pDown.lx = st.x; pDown.lt = now;
+  const g = garments[pDown.idx];
+  const now = performance.now();
+  const dt = Math.max(0.008, (now - pDown.lt) / 1000);
+  const dx = st.x - pDown.lx;
+
+  if (inspectedIndex === pDown.idx) {
+    if (!reducedMotion) {
+      g.swingVel += (dx / dt) * 0.45;
+      g.flutter = Math.min(1.2, g.flutter + Math.abs(dx) * 8);
+    }
+    if (Math.abs(dx) > 0.008 && now - tRustle > 180) {
+      tRustle = now;
+      sfx('playFabricRustle', g.material, Math.min(0.8, Math.abs(dx) * 18), 0);
+    }
+  } else if (pDown.moved) {
+    dragged = pDown.idx;
+    canvas.classList.add('dragging');
+    const des = clamp(st.x + pDown.off, RAIL_MIN, RAIL_MAX);
+    const spd = (des - g.targetX) / dt;
+    g.targetX = des;
+    g.vx = spd * 0.45;
+    if (!reducedMotion) {
+      g.swingVel -= clamp(spd * 2.4, -3.5, 3.5) * dt * 5.2;
+      g.flutter = Math.min(1.3, g.flutter + Math.abs(dx) * 16);
+    }
+    if (Math.abs(spd) > 0.06 && now - tSlide > 105) {
+      tSlide = now;
+      sfx('playHangerSlide', Math.min(0.95, Math.abs(spd) * 1.4), panX(g.x));
+    }
+    if (Math.abs(spd) > 0.14 && now - tRustle > 190) {
+      tRustle = now;
+      sfx('playFabricRustle', g.material, Math.min(0.85, Math.abs(spd) * 1.1), panX(g.x));
+    }
+  }
+  pDown.lx = st.x;
+  pDown.lt = now;
 });
 
 const endPtr = () => {
   clearTimeout(lpT);
   if (!pDown) return;
-  const p = pDown; pDown = null; dragged = -1; canvas.classList.remove('dragging');
+  const p = pDown;
+  pDown = null;
+  dragged = -1;
+  canvas.classList.remove('dragging');
   if (!p.moved && !p.lp) {
-    const now = performance.now(), dbl = lastClick.idx === p.idx && now - lastClick.t < 340;
+    const now = performance.now();
+    const dbl = lastClick.idx === p.idx && now - lastClick.t < 340;
     lastClick = { idx: p.idx, t: now };
     inspectGarment(inspectedIndex === p.idx && !dbl ? -1 : p.idx);
   }
 };
-canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', endPtr);
 
-// Draggable Room Light Orb
-let orbDrag = false;
-orb.addEventListener('pointerdown', e => { e.stopPropagation(); sfx('unlock'); orbDrag = true; orb.classList.add('active'); orb.setPointerCapture(e.pointerId); });
-orb.addEventListener('pointermove', e => {
-  if (!orbDrag) return;
-  const st = toStage(e.clientX, e.clientY), lx = clamp((st.x-.5)/.36, -1.15, 1.15), ly = clamp((.42-st.y)/.48, -.55, .75);
-  setLight(Math.atan2(lx, Math.max(.22, Math.sqrt(Math.max(.05, 1 - lx*lx*.55)))) - .54, ly);
-});
-const endOrb = () => { orbDrag = false; orb.classList.remove('active'); };
-orb.addEventListener('pointerup', endOrb); orb.addEventListener('pointercancel', endOrb);
-
-// Controls
-$('sLight').addEventListener('input', e => { sfx('unlock'); setLight(Number(e.target.value)*Math.PI/180); });
-$('sOblique').addEventListener('input', e => setObliqueAngle(e.target.value));
-$('bRelight').addEventListener('click', e => {
-  sfx('unlock'); relightEnabled = !relightEnabled;
-  e.target.classList.toggle('on', relightEnabled); e.target.textContent = relightEnabled ? 'RELIT 2.5D PBR' : 'RAW PHOTO';
-  sfx('playSelectTick', 0);
-});
-$('bMute').addEventListener('click', e => {
-  sfx('unlock'); const next = !sfx('isMuted'); sfx('setMuted', next);
-  e.target.textContent = next ? 'MUTED' : 'AUDIO ON'; e.target.classList.toggle('on', !next);
-});
-$('spDockBtn').addEventListener('click', () => inspectGarment(-1));
-addEventListener('keydown', e => { if (e.key === 'Escape' && inspectedIndex >= 0) inspectGarment(-1); });
-
-function triggerSwipe() {
-  sfx('unlock'); if (inspectedIndex >= 0) inspectGarment(-1);
-  const g = garments[0]; g.vx = .62; g.targetX = Math.min(RAIL_MAX - .14, g.x + .085); g.swingVel -= 1.85; g.flutter = 1.25;
-  sfx('playHangerSlide', .85, panX(g.x)); sfx('playFabricRustle', g.material, .72, panX(g.x));
-  setTimeout(() => garments.forEach(x => { x.targetX = x.baseX; }), 850);
-}
-$('bSwipe').addEventListener('click', triggerSwipe);
-
+// =========================================================================
+// 10. Spring-Damper Physics & 120 FPS WebGL2 Render Loop
+// =========================================================================
 function stepPhysics(dt) {
-  ptr.x += (ptr.tx - ptr.x)*Math.min(1, dt*8); ptr.y += (ptr.ty - ptr.y)*Math.min(1, dt*8);
-  obliqueDeg += (obliqueTarget - obliqueDeg)*Math.min(1, dt*10);
-  relightMix += ((relightEnabled ? 1 : 0) - relightMix)*Math.min(1, dt*11);
-  for (let i = 0; i < garments.length; i++) {
+  ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 8);
+  ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 8);
+
+  const count = garments.length;
+  const minSep = Math.min(0.036, (RAIL_MAX - RAIL_MIN) / Math.max(count + 1, 5));
+
+  for (let i = 0; i < count; i++) {
     const g = garments[i], isD = dragged === i;
-    g.vx = (g.vx + (g.targetX - g.x)*(isD ? 180 : 28)*dt) * Math.exp(-(isD ? 15 : 5.4)*dt);
+    g.vx = (g.vx + (g.targetX - g.x) * (isD ? 180 : 28) * dt) * Math.exp(-(isD ? 15 : 5.4) * dt);
     g.x += g.vx * dt;
-    if (!isD) g.targetX += (g.x - g.targetX)*Math.min(1, dt*4.5);
-    if (g.x < RAIL_MIN) { g.x = g.targetX = RAIL_MIN; g.vx = Math.abs(g.vx)*.35; g.swingVel += .6; }
-    if (g.x > RAIL_MAX) { g.x = g.targetX = RAIL_MAX; g.vx = -Math.abs(g.vx)*.35; g.swingVel -= .6; }
-    g.swingVel += (-24*g.swing - 3.6*g.swingVel - g.vx*3.8)*dt;
-    g.swing = clamp(g.swing + g.swingVel*dt, -.42, .42);
-    g.flutter = Math.max(0, g.flutter - dt*1.45);
-    g.inspectVel += (((inspectedIndex===i ? 1 : 0) - g.inspect)*145 - g.inspectVel*19.5)*dt;
-    g.inspect = clamp(g.inspect + g.inspectVel*dt, 0, 1.06);
-    g.dim += ((inspectedIndex >= 0 && inspectedIndex !== i ? .36 : 1) - g.dim)*Math.min(1, dt*9);
+    if (!isD) g.targetX += (g.x - g.targetX) * Math.min(1, dt * 4.5);
+    if (g.x < RAIL_MIN) { g.x = g.targetX = RAIL_MIN; g.vx = Math.abs(g.vx) * 0.35; g.swingVel += 0.55; }
+    if (g.x > RAIL_MAX) { g.x = g.targetX = RAIL_MAX; g.vx = -Math.abs(g.vx) * 0.35; g.swingVel -= 0.55; }
+
+    const stiff = 24 * g.stiffness;
+    const damp = 3.6 * g.damping;
+    if (reducedMotion) {
+      g.swing *= Math.exp(-12 * dt);
+      g.swingVel = 0;
+      g.flutter = 0;
+    } else {
+      g.swingVel += (-stiff * g.swing - damp * g.swingVel - g.vx * 3.8) * dt;
+      g.swing = clamp(g.swing + g.swingVel * dt, -0.42, 0.42);
+      g.flutter = Math.max(0, g.flutter - dt * 1.45);
+    }
+
+    const insTarget = inspectedIndex === i ? 1 : 0;
+    if (reducedMotion) {
+      g.inspect += (insTarget - g.inspect) * Math.min(1, dt * 14);
+      g.inspectVel = 0;
+    } else {
+      g.inspectVel += ((insTarget - g.inspect) * 145 - g.inspectVel * 19.5) * dt;
+      g.inspect = clamp(g.inspect + g.inspectVel * dt, 0, 1.06);
+    }
+    g.dim += ((inspectedIndex >= 0 && inspectedIndex !== i ? 0.36 : 1) - g.dim) * Math.min(1, dt * 9);
   }
+
   const now = performance.now();
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < garments.length - 1; i++) {
-    const a = garments[i], b = garments[i+1];
-    if (a.inspect > .25 || b.inspect > .25 || b.x - a.x >= .036) continue;
-    const pen = .036 - (b.x - a.x), aD = dragged === i, bD = dragged === i+1;
-    a.x = Math.max(RAIL_MIN, a.x - (bD ? pen : aD ? 0 : pen*.5));
-    b.x = Math.min(RAIL_MAX, b.x + (aD ? pen : bD ? 0 : pen*.5));
-    a.targetX = Math.min(a.targetX, a.x); b.targetX = Math.max(b.targetX, b.x);
-    const rv = a.vx - b.vx;
-    if (rv > .015) {
-      const imp = rv*.68;
-      if (!aD) a.vx -= imp*.45; if (!bD) b.vx += imp*.85;
-      a.swingVel += imp*2.2; b.swingVel -= imp*3.1; b.flutter = Math.min(1.3, b.flutter + imp*3.2);
-      if (rv > .055 && now - tClack > 95) {
-        tClack = now;
-        sfx('playHangerClack', Math.min(1, rv*2.2), panX((a.x+b.x)*.5));
-        sfx('playFabricRustle', b.material, Math.min(.85, rv*1.8), panX(b.x));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < count - 1; i++) {
+      const a = garments[i], b = garments[i + 1];
+      if (a.inspect > 0.25 || b.inspect > 0.25 || b.x - a.x >= minSep) continue;
+      const pen = minSep - (b.x - a.x);
+      const aD = dragged === i, bD = dragged === i + 1;
+      a.x = Math.max(RAIL_MIN, a.x - (bD ? pen : aD ? 0 : pen * 0.5));
+      b.x = Math.min(RAIL_MAX, b.x + (aD ? pen : bD ? 0 : pen * 0.5));
+      a.targetX = Math.min(a.targetX, a.x);
+      b.targetX = Math.max(b.targetX, b.x);
+      const rv = a.vx - b.vx;
+      if (rv > 0.015) {
+        const imp = rv * 0.68;
+        if (!aD) a.vx -= imp * 0.45;
+        if (!bD) b.vx += imp * 0.85;
+        if (!reducedMotion) {
+          a.swingVel += imp * 2.2;
+          b.swingVel -= imp * 3.1;
+          b.flutter = Math.min(1.3, b.flutter + imp * 3.2);
+        }
+        if (rv > 0.055 && now - tClack > 95) {
+          tClack = now;
+          sfx('playHangerClack', Math.min(1, rv * 2.2), panX((a.x + b.x) * 0.5));
+          sfx('playFabricRustle', b.material, Math.min(0.85, rv * 1.8), panX(b.x));
+        }
       }
     }
   }
 }
 
-let prevT = performance.now(), fpsSmooth = 60, msSmooth = 16.6, hudT = 0, drawCalls = 0;
-
 function drawMesh(p, u, g, pose, isShd, tSec) {
   gl.useProgram(p);
-  gl.uniform2f(u.u_anc, pose.ax, pose.ay); gl.uniform2f(u.u_sz, g.wNorm, g.hNorm); gl.uniform2f(u.u_hk, g.hookU, g.hookV);
-  gl.uniform1f(u.u_sc, pose.scale); gl.uniform1f(u.u_sw, g.swing); gl.uniform1f(u.u_vel, g.vx);
-  gl.uniform1f(u.u_fl, g.flutter); gl.uniform1f(u.u_ph, g.phase); gl.uniform1f(u.u_t, tSec);
-  gl.uniform1f(u.u_obl, obliqueDeg*Math.PI/180); gl.uniform2f(u.u_ptr, ptr.x, ptr.y);
-  gl.uniform1f(u.u_ins, pose.t); gl.uniform1f(u.u_shd, isShd ? 1 : 0);
+  gl.uniform2f(u.u_anc, pose.ax, pose.ay);
+  gl.uniform2f(u.u_sz, g.wNorm, g.hNorm);
+  gl.uniform2f(u.u_hk, g.hookU, g.hookV);
+  gl.uniform1f(u.u_sc, pose.scale);
+  gl.uniform1f(u.u_sw, g.swing);
+  gl.uniform1f(u.u_vel, g.vx);
+  gl.uniform1f(u.u_fl, reducedMotion ? 0 : g.flutter * g.flutterGain);
+  gl.uniform1f(u.u_ph, g.phase);
+  gl.uniform1f(u.u_t, reducedMotion ? 0 : tSec);
+  gl.uniform2f(u.u_ptr, reducedMotion ? ptr.x * 0.25 : ptr.x, reducedMotion ? ptr.y * 0.25 : ptr.y);
+  gl.uniform1f(u.u_ins, pose.t);
+  gl.uniform1f(u.u_shd, isShd ? 1 : 0);
+
   if (isShd) {
-    gl.uniform2f(u.u_soff, -lightPos[0]*(.011 + pose.t*.034), .008 + lightPos[1]*.010 + pose.t*.044);
-    gl.uniform1f(u.u_blr, .012 + pose.t*.034); gl.uniform1f(u.u_op, (.28 + pose.t*.26)*g.dim);
+    gl.uniform2f(u.u_soff, -lightPos[0] * (0.011 + pose.t * 0.034), 0.008 + lightPos[1] * 0.010 + pose.t * 0.044);
+    gl.uniform1f(u.u_blr, 0.012 + pose.t * 0.034);
+    gl.uniform1f(u.u_op, (0.28 + pose.t * 0.26) * g.dim);
   } else {
-    gl.uniform2f(u.u_soff, 0, 0); gl.uniform2f(u.u_ts, g.texW, g.texH);
-    gl.uniform3fv(u.u_lp, lightPos); gl.uniform3fv(u.u_shn, g.sheen);
-    gl.uniform1f(u.u_rgh, g.rough); gl.uniform1f(u.u_ani, g.aniso); gl.uniform1f(u.u_fld, g.fold);
-    gl.uniform4fv(u.u_wv, g.weave); gl.uniform1i(u.u_mid, g.matId);
-    gl.uniform1f(u.u_rmix, relightMix); gl.uniform1f(u.u_dim, g.idx === inspectedIndex ? 1 : g.dim);
+    gl.uniform2f(u.u_soff, 0, 0);
+    gl.uniform2f(u.u_ts, g.texW, g.texH);
+    gl.uniform3fv(u.u_lp, lightPos);
+    gl.uniform3fv(u.u_shn, g.sheen);
+    gl.uniform1f(u.u_rgh, g.rough);
+    gl.uniform1f(u.u_ani, g.aniso);
+    gl.uniform1f(u.u_fld, g.fold);
+    gl.uniform4fv(u.u_wv, g.weave);
+    gl.uniform1i(u.u_mid, g.matId);
+    gl.uniform1f(u.u_dim, g.idx === inspectedIndex ? 1 : g.dim);
   }
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.uniform1i(u.u_tex, 0);
-  gl.drawElements(gl.TRIANGLES, idxArr.length, gl.UNSIGNED_SHORT, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, g.tex);
+  gl.uniform1i(u.u_tex, 0);
+  gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_SHORT, 0);
   drawCalls++;
 }
 
 function render(now) {
-  const rawDt = (now - prevT)/1000; prevT = now;
-  stepPhysics(clamp(rawDt, .001, .04));
-  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  if (!gl || fallbackActive || pausedForBfCache || cleanedUp) { rafId = 0; return; }
+  const rawDt = (now - prevT) / 1000;
+  prevT = now;
+  stepPhysics(clamp(rawDt, 0.001, 0.04));
+
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   drawCalls = 0;
 
-  const docked = garments.filter(g => g.loaded && g.idx !== inspectedIndex).sort((a,b) => a.touch - b.touch);
-  const lifted = inspectedIndex >= 0 && garments[inspectedIndex].loaded ? garments[inspectedIndex] : null;
+  const docked = garments.filter(g => g.loaded && !g.loadError && g.tex && g.idx !== inspectedIndex).sort((a, b) => a.touch - b.touch);
+  const lifted = inspectedIndex >= 0 && garments[inspectedIndex]?.loaded && !garments[inspectedIndex]?.loadError && garments[inspectedIndex]?.tex ? garments[inspectedIndex] : null;
   const maxIns = garments.reduce((m, g) => Math.max(m, g.inspect), 0);
-  const tSec = now * .001;
+  const tSec = now * 0.001;
 
   gl.bindVertexArray(vao);
   for (const g of docked) drawMesh(pS, uS, g, poseOf(g), true, tSec);
   for (const g of docked) drawMesh(pG, uG, g, poseOf(g), false, tSec);
-  if (maxIns > .005) {
-    gl.bindVertexArray(scrimVao); gl.useProgram(pQ); gl.uniform1f(uQa, maxIns * .34);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); drawCalls++; gl.bindVertexArray(vao);
+
+  if (maxIns > 0.005) {
+    gl.bindVertexArray(scrimVao);
+    gl.useProgram(pQ);
+    gl.uniform1f(uQa, maxIns * 0.36);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    drawCalls++;
+    gl.bindVertexArray(vao);
   }
   if (lifted) {
     const pose = poseOf(lifted);
@@ -677,58 +1880,150 @@ function render(now) {
     drawMesh(pG, uG, lifted, pose, false, tSec);
   }
 
-  const fms = rawDt*1000; msSmooth += (fms - msSmooth)*.1; fpsSmooth += (1000/Math.max(1,fms) - fpsSmooth)*.1;
-  if (now - hudT > 180) {
-    hudT = now; $('mFps').textContent = Math.round(fpsSmooth);
-    $('mMs').textContent = `${msSmooth.toFixed(1)} ms`; $('mDraws').textContent = drawCalls;
+  const fms = rawDt * 1000;
+  msSmooth += (fms - msSmooth) * 0.1;
+  fpsSmooth += (1000 / Math.max(1, fms) - fpsSmooth) * 0.1;
+  if (specsOpen && now - hudT > 180) {
+    hudT = now;
+    $('mFps').textContent = String(Math.round(fpsSmooth));
+    $('mMs').textContent = `${msSmooth.toFixed(1)} ms`;
+    $('mDraws').textContent = String(drawCalls);
   }
-  requestAnimationFrame(render);
+  rafId = requestAnimationFrame(render);
 }
-requestAnimationFrame(render);
 
+// =========================================================================
+// 11. Context Loss, BFCache-Safe Page Lifecycle & GPU/Audio Teardown
+// =========================================================================
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  activateFallback();
+});
 
-const DEMO_BY_ID = {
-  blazer: '/b/demo/garment-blazer.jpg?v=20261211',
-  dress: '/b/demo/garment-dress.jpg?v=20261211',
-  knit: '/b/demo/garment-knit.jpg?v=20261211',
-  overshirt: '/b/demo/garment-overshirt.jpg?v=20261211',
-  jacket: '/b/demo/garment-jacket.jpg?v=20261211',
-};
-function emitWearCurrent() {
-  const g = (inspectedIndex >= 0 ? garments[inspectedIndex] : garments[0]) || garments[0];
-  if (!g) return;
-  sfx('playLiftWhoosh', 1, 0);
-  try {
-    window.parent.postMessage({
-      type: 'wardrobe:rack:wear',
-      garment: { id: g.id, name: g.name, demoUrl: DEMO_BY_ID[g.id] || DEMO_BY_ID.blazer },
-    }, window.location.origin);
-  } catch {}
-}
-$('spWearBtn')?.addEventListener('click', emitWearCurrent);
-$('bWearDock')?.addEventListener('click', emitWearCurrent);
-$('bSwitch3D')?.addEventListener('click', () => {
-  sfx('playSelectTick', 0);
-  try { window.parent.postMessage({ type: 'wardrobe:rack:switch', tier: 'tier1' }, window.location.origin); } catch {}
-});
-$('bCloseRack')?.addEventListener('click', () => {
-  try { window.parent.postMessage({ type: 'wardrobe:rack:close' }, window.location.origin); } catch {}
-});
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    try { window.parent.postMessage({ type: 'wardrobe:rack:close' }, window.location.origin); } catch {}
+canvas.addEventListener('webglcontextrestored', () => {
+  if (initGLResources()) {
+    deactivateFallback();
+    layout();
+    for (const g of garments) {
+      if (g.loaded && !g.loadError && g.compositeCanvas) uploadGarmentTexture(g);
+    }
+    prevT = performance.now();
+    if (!rafId && !pausedForBfCache && !cleanedUp) rafId = requestAnimationFrame(render);
   }
 });
 
-window.__BENCH__ = {
+function cleanupResources() {
+  if (cleanedUp) return;
+  cleanedUp = true;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  clearTimeout(lpT);
+  clearTimeout(wearToastTimer);
+  clearTimeout(specimenHideTimer);
+  if (gl) {
+    disposeGarmentTextures();
+    try { if (vbo) gl.deleteBuffer(vbo); } catch {}
+    try { if (ebo) gl.deleteBuffer(ebo); } catch {}
+    try { if (vao) gl.deleteVertexArray(vao); } catch {}
+    try { if (scrimVao) gl.deleteVertexArray(scrimVao); } catch {}
+    try { if (pG) gl.deleteProgram(pG); } catch {}
+    try { if (pS) gl.deleteProgram(pS); } catch {}
+    try { if (pQ) gl.deleteProgram(pQ); } catch {}
+    try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+    gl = null;
+  }
+  sfx('dispose');
+}
+
+window.addEventListener('pagehide', ev => {
+  if (ev.persisted) {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    pausedForBfCache = true;
+  } else {
+    cleanupResources();
+  }
+});
+
+window.addEventListener('pageshow', ev => {
+  if (ev.persisted && pausedForBfCache) {
+    pausedForBfCache = false;
+    if (gl && !fallbackActive && !cleanedUp && !rafId) {
+      prevT = performance.now();
+      rafId = requestAnimationFrame(render);
+    }
+  }
+});
+
+// Lifecycle authority is pagehide/pageshow (never permanently dispose on beforeunload so BFCache restores cleanly)
+
+// =========================================================================
+// 12. Boot Sequence (Host Handshake + Safe WebGL2 Init + Debug Surface)
+// =========================================================================
+window.__RACK_DEBUG__ = {
   getStats: () => ({
-    fps: Math.round(fpsSmooth), frameMs: +msSmooth.toFixed(2), drawCalls, jsBytes, jsKB,
-    garmentCount: garments.length, texturesLoaded, inspectedIndex,
-    obliqueDeg: +obliqueDeg.toFixed(2), lightAzimuthRad: +lightAz.toFixed(4), relightEnabled, webgl2: true
+    tier: 'tier0',
+    webgl2: Boolean(gl) && !fallbackActive,
+    fallbackActive,
+    fps: Math.round(fpsSmooth),
+    frameMs: +msSmooth.toFixed(2),
+    drawCalls,
+    jsBytes,
+    jsKB,
+    garmentCount: garments.length,
+    texturesLoaded,
+    selectedIndex,
+    selectedId: currentSelectedId(),
+    inspectedIndex,
+    muted,
+    reducedMotion,
+    hasUserModel,
+    wearPending,
+    navTokenPresent: Boolean(navToken),
+    lightAzimuthRad: +lightAzimuth.toFixed(4),
+    lightElevation: +lightElevation.toFixed(4),
+    canvasWidth: canvas.width,
+    canvasHeight: canvas.height,
+    garments: garments.map(g => ({
+      id: g.id,
+      title: g.title,
+      material: g.material,
+      x: +g.x.toFixed(4),
+      loaded: g.loaded,
+      loadError: g.loadError,
+      isUserUpload: g.isUserUpload,
+    })),
   }),
-  triggerSwipe, inspectGarment, setObliqueAngle,
-  setLightAzimuth: rad => setLight(Number(rad) || 0)
+  selectGarment: i => selectGarment(i, true),
+  inspectGarment,
+  triggerSwipe,
+  triggerWear: emitWearCurrent,
+  setLightAzimuth: rad => setLight(Number(rad) || 0),
 };
+
+// Always emit ready handshake & boot catalog even if WebGL2 fails
+postToHost({ type: 'wardrobe:rack:ready', tier: 'tier0' });
+
+try {
+  gl = canvas.getContext('webgl2', {
+    alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance',
+  });
+} catch {
+  gl = null;
+}
+
+if (!gl || !initGLResources()) {
+  gl = null;
+  activateFallback();
+}
+
+layout();
+const initialGarments = typeof resolveRackGarments === 'function' ? resolveRackGarments([]) : STUDIO_GARMENTS;
+loadGarments(initialGarments, null);
+
+if (gl && !fallbackActive) {
+  prevT = performance.now();
+  rafId = requestAnimationFrame(render);
+}
 </script>
 </body>
 </html>
