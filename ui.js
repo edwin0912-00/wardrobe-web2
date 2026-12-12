@@ -333,6 +333,9 @@
        * library.  Preserve already-restored sessions for this same immutable
        * look instead of overwriting them with the profile's empty local shell. */
       if (previous.savedDeliveries) merged.savedDeliveries = previous.savedDeliveries;
+      if ((!fresh.garments || !fresh.garments.length) && previous.garments && previous.garments.length) {
+        merged.garments = previous.garments;
+      }
       if (previous.actionResults && Object.keys(previous.actionResults).length) {
         merged.actionResults = previous.actionResults;
       }
@@ -567,20 +570,474 @@
       return '/b/' + match[1];
     }
 
+    var SAVED_CATEGORY_TITLE = {
+      outerwear: 'Saved Outerwear',
+      top: 'Saved Top',
+      bottom: 'Saved Bottom',
+      one_piece: 'Saved Dress',
+      dress: 'Saved Dress',
+      shoes: 'Saved Shoes',
+      accessory: 'Saved Accessory'
+    };
+
+    var MAX_SAVED_LOOK_CACHE_ENTRIES = 6;
+    var activeProfileId = null;
+    var profileGeneration = 0;
+    var activeSavedWearCancel = null;
+    var activeSavedWearLookId = null;
+    var savedLookInvalidationGen = Object.create(null);
+    var savedLookRackCache = Object.create(null);
+    var savedLookRackOrder = [];
+
+    function revokeSavedCacheItems(entry) {
+      if (!entry || !Array.isArray(entry.items)) return;
+      for (var i = 0; i < entry.items.length; i++) {
+        var it = entry.items[i];
+        if (it && it.previewUrl) revokeObjectUrlSafe(it.previewUrl);
+      }
+    }
+
+    function evictSavedLookCacheKey(lookId) {
+      if (lookId) {
+        savedLookInvalidationGen[lookId] = (savedLookInvalidationGen[lookId] || 0) + 1;
+      }
+      var entry = savedLookRackCache[lookId];
+      if (entry) {
+        revokeSavedCacheItems(entry);
+        delete savedLookRackCache[lookId];
+      }
+      var pos = savedLookRackOrder.indexOf(lookId);
+      if (pos >= 0) savedLookRackOrder.splice(pos, 1);
+    }
+
+    function clearSavedLookRackCache() {
+      var keys = Object.keys(savedLookRackCache);
+      for (var i = 0; i < keys.length; i++) {
+        revokeSavedCacheItems(savedLookRackCache[keys[i]]);
+        delete savedLookRackCache[keys[i]];
+      }
+      savedLookRackOrder = [];
+    }
+
+    function touchSavedLookCache(lookId, entry) {
+      var prev = savedLookRackCache[lookId];
+      if (prev && prev !== entry) revokeSavedCacheItems(prev);
+      savedLookRackCache[lookId] = entry;
+      var pos = savedLookRackOrder.indexOf(lookId);
+      if (pos >= 0) savedLookRackOrder.splice(pos, 1);
+      savedLookRackOrder.push(lookId);
+      while (savedLookRackOrder.length > MAX_SAVED_LOOK_CACHE_ENTRIES) {
+        var oldest = savedLookRackOrder.shift();
+        if (oldest && oldest !== lookId) {
+          revokeSavedCacheItems(savedLookRackCache[oldest]);
+          delete savedLookRackCache[oldest];
+        }
+      }
+    }
+
+    function planLiveRefCells(count, width, height) {
+      var n = Math.trunc(Number(count) || 0);
+      if (n <= 0) return [];
+      var pad = 48;
+      var gap = 24;
+      var cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+      var rows = Math.ceil(n / cols);
+      var cellW = Math.floor((width - pad * 2 - gap * (cols - 1)) / cols);
+      var cellH = Math.floor((height - pad * 2 - gap * (rows - 1)) / rows);
+      if (cellW < 1 || cellH < 1) return [];
+      var cells = [];
+      for (var i = 0; i < n; i++) {
+        cells.push({
+          left: pad + (i % cols) * (cellW + gap),
+          top: pad + Math.floor(i / cols) * (cellH + gap),
+          width: cellW,
+          height: cellH
+        });
+      }
+      return cells;
+    }
+
+    function formatSavedCategoryTitle(category, order) {
+      var key = typeof category === 'string' ? category.toLowerCase().trim() : '';
+      if (SAVED_CATEGORY_TITLE[key]) return SAVED_CATEGORY_TITLE[key];
+      if (key) {
+        return 'Saved ' + key.replace(/[_-]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      }
+      return 'Saved Piece ' + ((Number(order) || 0) + 1);
+    }
+
+    function normalizeRackSavedUrl(rawUrl) {
+      if (typeof rawUrl !== 'string') return null;
+      var trimmed = rawUrl.trim();
+      if (!trimmed || /[\s\u0000-\u001f\u007f\\]|%(?:2e|2f|5c)/i.test(trimmed)) return null;
+      if (trimmed.indexOf('..') >= 0) return null;
+      if (/^data:image\/(?:png|jpeg|jpg|webp|avif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+      if (/^blob:(https?:\/\/[^/\s]+)\/[A-Za-z0-9._-]+$/i.test(trimmed)) {
+        var origin = global.location && typeof global.location.origin === 'string' ? global.location.origin : '';
+        if (origin && trimmed.indexOf('blob:' + origin + '/') !== 0) return null;
+        return trimmed;
+      }
+      if (/^\/api\/(?:profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+|runs\/[A-Za-z0-9._-]+\/garments\/\d+|runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+)(?:\?preview=1)?$/i.test(trimmed)) {
+        return trimmed;
+      }
+      return null;
+    }
+
+    function decodeImageFromBlob(blob) {
+      return new Promise(function (resolve, reject) {
+        if (!blob || !global.URL || typeof global.URL.createObjectURL !== 'function' || typeof global.Image !== 'function') {
+          reject(new Error('Image decoding unavailable'));
+          return;
+        }
+        var url = global.URL.createObjectURL(blob);
+        var img = new global.Image();
+        img.onload = function () {
+          revokeObjectUrlSafe(url);
+          resolve(img);
+        };
+        img.onerror = function () {
+          revokeObjectUrlSafe(url);
+          reject(new Error('Failed to decode live reference image'));
+        };
+        img.src = url;
+      });
+    }
+
+    function canvasToPngUrl(canvasEl) {
+      return new Promise(function (resolve) {
+        if (canvasEl && typeof canvasEl.toBlob === 'function' && global.URL && typeof global.URL.createObjectURL === 'function') {
+          try {
+            canvasEl.toBlob(function (blob) {
+              if (blob) {
+                resolve(global.URL.createObjectURL(blob));
+              } else {
+                try { resolve(canvasEl.toDataURL('image/png')); } catch (ignore) { resolve(null); }
+              }
+            }, 'image/png');
+            return;
+          } catch (ignore) {}
+        }
+        try {
+          resolve(canvasEl && typeof canvasEl.toDataURL === 'function' ? canvasEl.toDataURL('image/png') : null);
+        } catch (ignore) {
+          resolve(null);
+        }
+      });
+    }
+
+    function fetchSavedLookLiveRefGarments(lookId, signal) {
+      if (!lookId || typeof global.fetch !== 'function' || typeof document === 'undefined' || !document.createElement) {
+        return Promise.resolve([]);
+      }
+      var reqProfileGen = profileGeneration;
+      var reqLookGen = savedLookInvalidationGen[lookId] || 0;
+      var thisEntry = null;
+      function isStale() {
+        return (
+          reqProfileGen !== profileGeneration ||
+          (savedLookInvalidationGen[lookId] || 0) !== reqLookGen ||
+          (signal && signal.aborted) ||
+          (thisEntry !== null && savedLookRackCache[lookId] !== thisEntry)
+        );
+      }
+      if (isStale()) return Promise.resolve([]);
+
+      var existing = savedLookRackCache[lookId];
+      if (existing && existing.profileGen === reqProfileGen && existing.lookGen === reqLookGen) {
+        if (existing.state === 'ready') return Promise.resolve(existing.items);
+        if (existing.state === 'empty') return Promise.resolve([]);
+        if (existing.state === 'loading' && existing.promise && !(existing.signal && existing.signal.aborted)) {
+          return existing.promise;
+        }
+      }
+
+      var encId = encodeURIComponent(lookId);
+      var metaUrl = '/api/profile/looks/' + encId + '/live-reference';
+      var pngUrl = '/api/profile/looks/' + encId + '/live-reference.png';
+      var fetchOpts = { method: 'GET', credentials: 'same-origin' };
+      if (signal) fetchOpts.signal = signal;
+
+      function isPermanentMissStatus(status) {
+        return status === 404 || status === 410 || status === 422;
+      }
+
+      function clearIfStillMine() {
+        if (thisEntry && savedLookRackCache[lookId] === thisEntry) {
+          delete savedLookRackCache[lookId];
+        }
+      }
+
+      thisEntry = {
+        state: 'loading',
+        profileGen: reqProfileGen,
+        lookGen: reqLookGen,
+        signal: signal || null,
+        promise: null,
+        items: []
+      };
+      savedLookRackCache[lookId] = thisEntry;
+
+      var onSignalAbort = function () {
+        clearIfStillMine();
+      };
+      if (signal && typeof signal.addEventListener === 'function') {
+        signal.addEventListener('abort', onSignalAbort, { once: true });
+      }
+      function detachSignalAbort() {
+        if (signal && typeof signal.removeEventListener === 'function') {
+          signal.removeEventListener('abort', onSignalAbort);
+        }
+      }
+
+      var promise = global.fetch(metaUrl, fetchOpts).then(function (res) {
+        if (isStale()) return { outcome: 'aborted' };
+        if (!res) return { outcome: 'transient' };
+        if (!res.ok) {
+          return { outcome: isPermanentMissStatus(res.status) ? 'empty' : 'transient' };
+        }
+        return res.json().then(function (meta) {
+          if (isStale()) return { outcome: 'aborted' };
+          if (!meta || !Array.isArray(meta.items) || !meta.items.length) {
+            return { outcome: 'empty' };
+          }
+          return global.fetch(pngUrl, fetchOpts).then(function (imgRes) {
+            if (isStale()) return { outcome: 'aborted' };
+            if (!imgRes) return { outcome: 'transient' };
+            if (!imgRes.ok) {
+              return { outcome: isPermanentMissStatus(imgRes.status) ? 'empty' : 'transient' };
+            }
+            return imgRes.blob().then(function (blob) {
+              if (isStale()) return { outcome: 'aborted' };
+              return { outcome: 'ok', meta: meta, blob: blob };
+            });
+          });
+        });
+      }).then(function (bundle) {
+        if (!bundle || bundle.outcome === 'aborted' || isStale()) {
+          clearIfStillMine();
+          detachSignalAbort();
+          return [];
+        }
+        if (bundle.outcome === 'empty') {
+          touchSavedLookCache(lookId, { state: 'empty', profileGen: reqProfileGen, lookGen: reqLookGen, items: [] });
+          detachSignalAbort();
+          return [];
+        }
+        if (bundle.outcome !== 'ok' || !bundle.blob) {
+          clearIfStillMine();
+          detachSignalAbort();
+          return [];
+        }
+        return decodeImageFromBlob(bundle.blob).then(function (img) {
+          if (isStale()) {
+            clearIfStillMine();
+            detachSignalAbort();
+            return [];
+          }
+          var ordered = bundle.meta.items.slice().sort(function (a, b) {
+            return (Number(a.order) || 0) - (Number(b.order) || 0);
+          });
+          var natW = img.naturalWidth || bundle.meta.width || 1024;
+          var natH = img.naturalHeight || bundle.meta.height || 1024;
+          var cells = planLiveRefCells(ordered.length, natW, natH);
+          var slicePromises = ordered.map(function (entry, idx) {
+            var cell = cells[idx];
+            if (!cell) return Promise.resolve(null);
+            var c = document.createElement('canvas');
+            c.width = cell.width;
+            c.height = cell.height;
+            var ctx = c.getContext && c.getContext('2d');
+            if (!ctx) return Promise.resolve(null);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, cell.width, cell.height);
+            ctx.drawImage(img, cell.left, cell.top, cell.width, cell.height, 0, 0, cell.width, cell.height);
+            return canvasToPngUrl(c).then(function (url) {
+              if (!url) return null;
+              if (isStale()) {
+                revokeObjectUrlSafe(url);
+                return null;
+              }
+              return {
+                id: 'saved-' + lookId + '-' + (Number.isInteger(entry.order) ? entry.order : idx),
+                lookId: lookId,
+                title: formatSavedCategoryTitle(entry.category, entry.order),
+                category: entry.category || null,
+                previewUrl: url,
+                sourceUrl: url,
+                sourceKind: 'saved-profile',
+                fromStudioRack: false,
+                needsMatting: true
+              };
+            });
+          });
+          return Promise.all(slicePromises).then(function (sliced) {
+            var valid = sliced.filter(Boolean);
+            detachSignalAbort();
+            if (isStale()) {
+              valid.forEach(function (v) { revokeObjectUrlSafe(v.previewUrl); });
+              clearIfStillMine();
+              return [];
+            }
+            touchSavedLookCache(lookId, {
+              state: valid.length ? 'ready' : 'empty',
+              profileGen: reqProfileGen,
+              lookGen: reqLookGen,
+              items: valid
+            });
+            return valid;
+          });
+        });
+      }).catch(function () {
+        clearIfStillMine();
+        detachSignalAbort();
+        return [];
+      });
+
+      thisEntry.promise = promise;
+      return promise;
+    }
+
+    function collectSavedLookRackItems() {
+      var out = [];
+      for (var li = looks.length - 1; li >= 0; li--) {
+        var look = looks[li];
+        if (!look) continue;
+        if (Array.isArray(look.garments) && look.garments.length) {
+          for (var gi = 0; gi < look.garments.length; gi++) {
+            var lg = look.garments[gi];
+            if (!lg || !lg.previewUrl) continue;
+            out.push({
+              id: lg.id || ('saved-' + (look.lookId || look.id || li) + '-' + gi),
+              lookId: look.lookId || look.id || null,
+              title: lg.title || formatSavedCategoryTitle(lg.category, gi),
+              category: lg.category || null,
+              observed: lg.observed || null,
+              material: lg.material || null,
+              previewUrl: lg.previewUrl,
+              sourceUrl: lg.sourceUrl || lg.previewUrl,
+              sourceKind: 'saved-profile',
+              fromStudioRack: false,
+              needsMatting: lg.needsMatting === false ? false : true
+            });
+          }
+          continue;
+        }
+        if (Array.isArray(look.items) && look.items.length) {
+          var pushedFromLookItems = false;
+          for (var ii = 0; ii < look.items.length; ii++) {
+            var lit = look.items[ii];
+            var litUrl = lit && (lit.previewUrl || lit.url);
+            if (!lit || !litUrl || lit.fromStudioRack) continue;
+            var litRawName = lit.name || ('Saved Piece ' + (ii + 1));
+            var litClean = litRawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || litRawName;
+            out.push({
+              id: lit.id || ('look-item-' + (look.lookId || look.id || li) + '-' + ii),
+              lookId: look.lookId || look.id || null,
+              title: lit.title || litClean,
+              category: lit.category || null,
+              observed: lit.observed || null,
+              material: lit.material || null,
+              previewUrl: litUrl,
+              sourceUrl: lit.sourceUrl || litUrl,
+              sourceKind: 'saved-look',
+              fromStudioRack: false,
+              needsMatting: lit.needsMatting === false ? false : true
+            });
+            pushedFromLookItems = true;
+          }
+          if (pushedFromLookItems) continue;
+        }
+        if (look.lookId && savedLookRackCache[look.lookId] &&
+            savedLookRackCache[look.lookId].state === 'ready' &&
+            savedLookRackCache[look.lookId].profileGen === profileGeneration &&
+            savedLookRackCache[look.lookId].lookGen === (savedLookInvalidationGen[look.lookId] || 0)) {
+          var cachedItems = savedLookRackCache[look.lookId].items || [];
+          for (var ci = 0; ci < cachedItems.length; ci++) {
+            out.push(cachedItems[ci]);
+          }
+        }
+      }
+      return out;
+    }
+
     function getRackSyncState() {
+      var combined = [];
+      var seenIds = Object.create(null);
+      var seenUrls = Object.create(null);
+
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var rawName = (it && it.name) || ('Garment ' + (i + 1));
+        var cleanTitle = rawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || rawName;
+        var pUrl = (it && (it.previewUrl || it.url)) || null;
+        var entry = {
+          id: (it && it.id) || '',
+          savedGarmentId: (it && it.savedGarmentId) || null,
+          title: (it && it.title) || cleanTitle,
+          category: (it && it.category) || null,
+          observed: (it && it.observed) || null,
+          material: (it && it.material) || null,
+          previewUrl: pUrl,
+          sourceUrl: (it && it.sourceUrl) || pUrl,
+          sourceKind: 'upload',
+          fromStudioRack: !!(it && it.fromStudioRack),
+          needsMatting: it && it.needsMatting === false ? false : true
+        };
+        if (entry.id) seenIds[entry.id] = true;
+        if (entry.savedGarmentId) seenIds[entry.savedGarmentId] = true;
+        if (pUrl) seenUrls[pUrl] = true;
+        combined.push(entry);
+      }
+
+      var savedItems = collectSavedLookRackItems();
+      for (var si = 0; si < savedItems.length && combined.length < MAX_ITEMS; si++) {
+        var sv = savedItems[si];
+        if (!sv || !sv.previewUrl) continue;
+        if ((sv.id && seenIds[sv.id]) || seenUrls[sv.previewUrl]) continue;
+        if (sv.id) seenIds[sv.id] = true;
+        seenUrls[sv.previewUrl] = true;
+        combined.push(sv);
+      }
+
       return {
         hasUserModel: hasMain(),
-        items: items.map(function (it, idx) {
-          var rawName = (it && it.name) || ('Garment ' + (idx + 1));
-          var cleanTitle = rawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || rawName;
-          return {
-            id: (it && it.id) || '',
-            title: (it && it.title) || cleanTitle,
-            previewUrl: (it && (it.previewUrl || it.url)) || null,
-            fromStudioRack: !!(it && it.fromStudioRack)
-          };
-        })
+        items: combined
       };
+    }
+
+    function prepareRackSyncState(options) {
+      var signal = options && options.signal ? options.signal : null;
+      var prepProfileGen = profileGeneration;
+      if (getRackSyncState().items.length >= MAX_ITEMS) {
+        return Promise.resolve(getRackSyncState());
+      }
+      var lookIdsToFetch = [];
+      for (var li = looks.length - 1; li >= 0 && lookIdsToFetch.length < MAX_SAVED_LOOK_CACHE_ENTRIES; li--) {
+        var look = looks[li];
+        if (!look || !look.lookId) continue;
+        var hasDirectGarments = (Array.isArray(look.garments) && look.garments.some(function (g) { return !!(g && g.previewUrl); })) ||
+          (Array.isArray(look.items) && look.items.some(function (it) { return !!(it && (it.previewUrl || it.url)); }));
+        if (hasDirectGarments) continue;
+        var cached = savedLookRackCache[look.lookId];
+        var curLookGen = savedLookInvalidationGen[look.lookId] || 0;
+        if (cached && cached.profileGen === prepProfileGen && cached.lookGen === curLookGen && (cached.state === 'ready' || cached.state === 'empty')) continue;
+        lookIdsToFetch.push(look.lookId);
+      }
+      if (!lookIdsToFetch.length) {
+        return Promise.resolve(getRackSyncState());
+      }
+      // Fetch sequentially and stop immediately once the rack reaches MAX_ITEMS or is cancelled/switched
+      var chain = Promise.resolve();
+      lookIdsToFetch.forEach(function (lid) {
+        chain = chain.then(function () {
+          if (prepProfileGen !== profileGeneration || (signal && signal.aborted)) return;
+          if (getRackSyncState().items.length >= MAX_ITEMS) return;
+          return fetchSavedLookLiveRefGarments(lid, signal);
+        });
+      });
+      return chain.then(function () {
+        return getRackSyncState();
+      });
     }
 
     function releasePendingLookOwnership() {
@@ -610,17 +1067,175 @@
         if (typeof garment.id === 'string' && garment.id.length > 0) {
           for (var uiIdx = 0; uiIdx < items.length; uiIdx++) {
             var existingUser = items[uiIdx];
-            if (existingUser && existingUser.id === garment.id) {
+            if (existingUser && (existingUser.id === garment.id || (existingUser.savedGarmentId && existingUser.savedGarmentId === garment.id))) {
               matchedUser = existingUser;
               break;
             }
           }
         }
         if (!matchedUser) {
-          return Promise.resolve({
-            ok: false,
-            code: 'missing_upload',
-            message: 'That uploaded garment is no longer in your mirror.'
+          // Check if this garment belongs to a saved profile/look piece that can be fetched into the active mirror
+          var savedCandidates = collectSavedLookRackItems();
+          var matchedSaved = null;
+          if (typeof garment.id === 'string' && garment.id.length > 0) {
+            for (var svIdx = 0; svIdx < savedCandidates.length; svIdx++) {
+              if (savedCandidates[svIdx] && savedCandidates[svIdx].id === garment.id) {
+                matchedSaved = savedCandidates[svIdx];
+                break;
+              }
+            }
+          }
+          var savedFetchUrl = matchedSaved
+            ? normalizeRackSavedUrl(matchedSaved.sourceUrl || matchedSaved.previewUrl)
+            : null;
+          if (!matchedSaved || !savedFetchUrl) {
+            return Promise.resolve({
+              ok: false,
+              code: 'missing_upload',
+              message: 'That uploaded garment is no longer in your mirror.'
+            });
+          }
+
+          function findExistingSavedInDraft() {
+            for (var di = 0; di < items.length; di++) {
+              var cur = items[di];
+              if (cur && (cur.id === matchedSaved.id || cur.savedGarmentId === matchedSaved.id)) {
+                return cur;
+              }
+            }
+            return null;
+          }
+
+          var alreadyInDraft = findExistingSavedInDraft();
+          if (!alreadyInDraft && items.length >= MAX_ITEMS) {
+            return Promise.resolve({
+              ok: false,
+              code: 'capacity_full',
+              message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+            });
+          }
+
+          var savedOpSeq = ++wearOpSeq;
+          var savedProfileGen = profileGeneration;
+          var savedLookId = matchedSaved.lookId || null;
+          var savedLookGen = savedLookId ? (savedLookInvalidationGen[savedLookId] || 0) : 0;
+          var savedLocksHeld = true;
+          function isSavedAborted() {
+            return (
+              savedOpSeq !== wearOpSeq ||
+              savedProfileGen !== profileGeneration ||
+              (savedLookId && (savedLookInvalidationGen[savedLookId] || 0) !== savedLookGen) ||
+              (signal && signal.aborted) ||
+              isCancelledCb()
+            );
+          }
+          function releaseSavedLocks() {
+            if (!savedLocksHeld) return;
+            savedLocksHeld = false;
+            if (activeSavedWearCancel === onSavedAbort) {
+              activeSavedWearCancel = null;
+              activeSavedWearLookId = null;
+            }
+            if (signal && typeof signal.removeEventListener === 'function') {
+              signal.removeEventListener('abort', onSavedAbort);
+            }
+            if (savedOpSeq === wearOpSeq) {
+              wearInFlight = false;
+              demoLoading = false;
+              preparingFiles = false;
+              render();
+              notifyGateChange();
+            }
+          }
+          function onSavedAbort() { releaseSavedLocks(); }
+          activeSavedWearCancel = onSavedAbort;
+          activeSavedWearLookId = savedLookId;
+
+          wearInFlight = true;
+          demoLoading = true;
+          preparingFiles = true;
+          uploadError = '';
+          if (signal && typeof signal.addEventListener === 'function') {
+            if (signal.aborted) {
+              releaseSavedLocks();
+              return Promise.resolve({ ok: false, code: 'cancelled', message: '' });
+            }
+            signal.addEventListener('abort', onSavedAbort, { once: true });
+          }
+          render();
+
+          var savedFileName = (matchedSaved.id || 'saved-piece').replace(/[^A-Za-z0-9._-]+/g, '-') + '.png';
+          var stageSavedModel = hasMain()
+            ? Promise.resolve(null)
+            : fetchAsFile(DEMO_STUDIO_MODEL.url, DEMO_STUDIO_MODEL.name, signal);
+
+          return stageSavedModel.then(function (stagedModelFile) {
+            if (isSavedAborted()) return { cancelled: true };
+            var recheckDraft = findExistingSavedInDraft();
+            if (recheckDraft) {
+              return { existing: recheckDraft, stagedModelFile: stagedModelFile, stagedGarmentFile: null };
+            }
+            if (items.length >= MAX_ITEMS) return { capacityFull: true };
+            return fetchAsFile(savedFetchUrl, savedFileName, signal).then(function (stagedGarmentFile) {
+              if (isSavedAborted()) return { cancelled: true };
+              return { existing: null, stagedModelFile: stagedModelFile, stagedGarmentFile: stagedGarmentFile };
+            });
+          }).then(function (outcome) {
+            if ((outcome && outcome.cancelled) || isSavedAborted()) {
+              releaseSavedLocks();
+              return { ok: false, code: 'cancelled', message: '' };
+            }
+            if (outcome && outcome.capacityFull) {
+              releaseSavedLocks();
+              return {
+                ok: false,
+                code: 'capacity_full',
+                message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+              };
+            }
+            var recheckFinal = findExistingSavedInDraft();
+            if (!recheckFinal && outcome && outcome.stagedGarmentFile && items.length >= MAX_ITEMS) {
+              releaseSavedLocks();
+              return {
+                ok: false,
+                code: 'capacity_full',
+                message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+              };
+            }
+            releasePendingLookOwnership();
+            if (outcome && outcome.stagedModelFile && !hasMain()) {
+              commitPreparedFiles('main', [{ file: outcome.stagedModelFile }]);
+            }
+            var targetId = recheckFinal ? recheckFinal.id : (outcome && outcome.existing ? outcome.existing.id : null);
+            if (!recheckFinal && outcome && outcome.stagedGarmentFile) {
+              targetId = createDurableGarmentId();
+              commitPreparedFiles('items', [{
+                file: outcome.stagedGarmentFile,
+                id: targetId,
+                savedGarmentId: matchedSaved.id,
+                title: matchedSaved.title || (typeof garment.title === 'string' && garment.title.trim() ? garment.title.trim() : null),
+                category: matchedSaved.category || null,
+                observed: matchedSaved.observed || null,
+                material: matchedSaved.material || null,
+                fromStudioRack: false
+              }]);
+            }
+            step = 1;
+            view = 'look';
+            pickerKind = null;
+            awaitingAspect = null;
+            mobileLookChooser = false;
+            releaseSavedLocks();
+            return { ok: true, id: targetId };
+          }).catch(function (err) {
+            var cancelled = isSavedAborted() || (err && err.name === 'AbortError');
+            if (!cancelled && savedOpSeq === wearOpSeq) {
+              uploadError = (err && err.message) || 'Could not load saved piece into mirror';
+            }
+            releaseSavedLocks();
+            return cancelled
+              ? { ok: false, code: 'cancelled', message: '' }
+              : { ok: false, code: 'fetch_failed', message: uploadError };
           });
         }
         if (hasMain()) {
@@ -1097,7 +1712,10 @@
           return {
             id: (item && item.id) || createDurableGarmentId(),
             rackId: (item && item.rackId) || null,
+            savedGarmentId: (item && item.savedGarmentId) || null,
             title: (item && item.title) || null,
+            category: (item && item.category) || null,
+            material: (item && item.material) || null,
             fromStudioRack: !!(item && item.fromStudioRack),
             name: item && item.name || 'Річ',
             file: item && item.file || null
@@ -1182,13 +1800,19 @@
         items = draft.items.slice(0, MAX_ITEMS).map(function (item) {
           var durableId = (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : createDurableGarmentId();
           var rackId = (typeof item.rackId === 'string' && item.rackId.trim()) ? item.rackId.trim() : null;
+          var savedGarmentId = (typeof item.savedGarmentId === 'string' && item.savedGarmentId.trim()) ? item.savedGarmentId.trim() : null;
           var title = (typeof item.title === 'string' && item.title.trim()) ? item.title.trim() : null;
+          var category = (typeof item.category === 'string' && item.category.trim()) ? item.category.trim() : null;
+          var material = (typeof item.material === 'string' && item.material.trim()) ? item.material.trim() : null;
           var fromStudioRack = !!item.fromStudioRack;
           if (!item.file) {
             return {
               id: durableId,
               rackId: rackId,
+              savedGarmentId: savedGarmentId,
               title: title,
+              category: category,
+              material: material,
               fromStudioRack: fromStudioRack,
               name: item.name,
               url: null,
@@ -1199,7 +1823,10 @@
           return {
             id: durableId,
             rackId: rackId,
+            savedGarmentId: savedGarmentId,
             title: title,
+            category: category,
+            material: material,
             fromStudioRack: fromStudioRack,
             name: item.name || item.file.name,
             url: URL.createObjectURL(item.file),
@@ -1223,6 +1850,27 @@
      * draft store; after a reload durable output records are rebuilt from the
      * same-origin profile cookie. */
     function hydrateSavedLooks(profile) {
+      var hasExplicitProfile = !!(profile && typeof profile === 'object');
+      var nextProfileId = hasExplicitProfile && (profile.profile_id || profile.id)
+        ? String(profile.profile_id || profile.id)
+        : null;
+      var profileSwitched = Boolean(nextProfileId && activeProfileId && nextProfileId !== activeProfileId);
+      var cancelledActiveWear = false;
+      if (profileSwitched) {
+        profileGeneration += 1;
+        if (typeof activeSavedWearCancel === 'function') {
+          try { activeSavedWearCancel(); } catch (ignore) {}
+          activeSavedWearCancel = null;
+          activeSavedWearLookId = null;
+          cancelledActiveWear = true;
+        }
+        clearSavedLookRackCache();
+        looks = looks.filter(function (look) { return !(look && look.saved); });
+        if (selected >= looks.length) selected = looks.length ? looks.length - 1 : -1;
+        hydratedProfileKey = '';
+      }
+      if (nextProfileId) activeProfileId = nextProfileId;
+
       var records = Array.isArray(profile && profile.looks) ? profile.looks.slice() : [];
       if (!records.length && profile && Array.isArray(profile.avatars)) {
         records = profile.avatars.reduce(function (all, avatar) {
@@ -1232,9 +1880,47 @@
         }, []);
       }
       var ids = records.map(function (look) { return String(look.look_id || look.id || ''); }).filter(Boolean);
-      var key = ids.join('|');
-      if (!records.length && hydratedProfileKey === '') return false;
-      var changed = key !== hydratedProfileKey;
+      var hasAuthoritativeList = hasExplicitProfile && (Array.isArray(profile.looks) || Array.isArray(profile.avatars));
+      var prunedAny = false;
+      if (hasAuthoritativeList) {
+        var idSet = Object.create(null);
+        ids.forEach(function (id) { idSet[id] = true; });
+        looks = looks.filter(function (look) {
+          if (look && look.saved) {
+            var lid = String(look.lookId || look.id || '');
+            if (lid && !idSet[lid]) {
+              evictSavedLookCacheKey(lid);
+              if (activeSavedWearLookId === lid && typeof activeSavedWearCancel === 'function') {
+                try { activeSavedWearCancel(); } catch (ignore) {}
+                activeSavedWearCancel = null;
+                activeSavedWearLookId = null;
+                cancelledActiveWear = true;
+              }
+              prunedAny = true;
+              return false;
+            }
+          }
+          return true;
+        });
+        if (prunedAny && selected >= looks.length) {
+          selected = looks.length ? looks.length - 1 : -1;
+        }
+      }
+      if ((profileSwitched || prunedAny) && !looks.length) {
+        selected = -1;
+        pendingAction = null;
+        lookReview = null;
+        pickerKind = null;
+        awaitingAspect = null;
+        mobileLookChooser = false;
+        if (step === 2 && !pending) {
+          step = hasMain() ? 1 : 0;
+          view = 'look';
+        }
+      }
+      var key = (nextProfileId || '') + '::' + ids.join('|');
+      if (!records.length && !profileSwitched && !prunedAny && hydratedProfileKey === '') return false;
+      var changed = profileSwitched || prunedAny || key !== hydratedProfileKey;
       hydratedProfileKey = key;
       records.forEach(function (record) {
         var lookId = record.look_id || record.id;
@@ -1244,6 +1930,23 @@
         var at = looks.findIndex(function (look) {
           return look.lookId === lookId || look.id === lookId;
         });
+        var savedGarments = Array.isArray(record.garments) ? record.garments.map(function (g, gIdx) {
+          var gPreview = typeof g.preview_url === 'string' && g.preview_url.charAt(0) === '/'
+            ? g.preview_url
+            : '/api/profile/looks/' + encodeURIComponent(lookId) + '/garments/' + gIdx + '?preview=1';
+          var obsType = g && g.observed && typeof g.observed.garment_type === 'string' ? g.observed.garment_type.trim() : '';
+          return {
+            id: g && g.id ? String(g.id) : ('saved-' + lookId + '-' + gIdx),
+            title: (g && g.title) || obsType || formatSavedCategoryTitle(g && g.category, gIdx),
+            category: (g && g.category) || null,
+            observed: (g && g.observed) || null,
+            material: (g && g.material) || null,
+            previewUrl: gPreview,
+            sourceUrl: gPreview,
+            sourceKind: 'saved-profile',
+            needsMatting: g && g.needsMatting === true ? true : false
+          };
+        }) : [];
         var saved = {
           id: lookId,
           lookId: lookId,
@@ -1252,6 +1955,7 @@
           resultPreviewUrl: null,
           result: resultUrl,
           items: Array.isArray(record.items) ? record.items.slice() : [],
+          garments: savedGarments,
           bg: null, shootStyle: null, videoStyle: null,
           shot: false, video: false, actionResults: {},
           savedDeliveries: { scenes: [], shoots: [], videos: [], restoreErrors: [] },
@@ -1288,6 +1992,14 @@
         selected = 0;
         step = 2;
         view = 'look';
+      }
+      if ((changed || profileSwitched || prunedAny || cancelledActiveWear) && global.wardrobeRack && typeof global.wardrobeRack.syncFromUI === 'function') {
+        try {
+          global.wardrobeRack.syncFromUI({
+            profileChanged: profileSwitched,
+            cancelledActiveWear: cancelledActiveWear
+          });
+        } catch (ignore) {}
       }
       return changed;
     }
@@ -1405,7 +2117,11 @@
         return {
           id: (typeof local.id === 'string' && local.id.trim()) ? local.id.trim() : createDurableGarmentId(),
           rackId: local.rackId || null,
-          title: local.title || null,
+          savedGarmentId: local.savedGarmentId || null,
+          title: local.title || (garment.observed && garment.observed.garment_type) || null,
+          category: garment.category || local.category || null,
+          observed: garment.observed || local.observed || null,
+          material: local.material || null,
           fromStudioRack: !!local.fromStudioRack,
           name: local.name || garment.observed && garment.observed.garment_type || 'Річ',
           url: preview,
@@ -1656,8 +2372,10 @@
     function numWord(n) { return NUM_WORDS[n] || String(n); }
 
     function lookLede(l) {
-      if (l && l.saved && (!l.items || !l.items.length)) return 'Збережений образ із вашого профілю.';
-      var parts = [numWord(l.items.length) + ' ' + plural(l.items.length, 'річ', 'речі', 'речей')];
+      if (!l) return '';
+      if (l.saved && (!l.items || !l.items.length)) return 'Збережений образ із вашого профілю.';
+      var count = Array.isArray(l.items) ? l.items.length : 0;
+      var parts = [numWord(count) + ' ' + plural(count, 'річ', 'речі', 'речей')];
       if (person.face) parts.push('ваше обличчя');
       var s = parts.join(', ') + '.';
       return s.charAt(0).toUpperCase() + s.slice(1);
@@ -2806,7 +3524,11 @@
           var item = {
             id: (typeof entry.id === 'string' && entry.id.trim()) ? entry.id.trim() : createDurableGarmentId(),
             rackId: entry.rackId || null,
+            savedGarmentId: entry.savedGarmentId || null,
             title: entry.title || null,
+            category: entry.category || null,
+            observed: entry.observed || null,
+            material: entry.material || null,
             fromStudioRack: !!entry.fromStudioRack,
             name: file.name,
             url: URL.createObjectURL(file),
@@ -3467,6 +4189,7 @@
       addPreset: function (name) { togglePreset(name); return items.length; },
       wearFromRack: wearFromRack,
       getRackSyncState: getRackSyncState,
+      prepareRackSyncState: prepareRackSyncState,
       loadDemoPerson: function () { return loadStudioSample('main', DEMO_STUDIO_MODEL); },
       loadDemoGarment: function () { return loadStudioSample('items', DEMO_STUDIO_COAT); },
       makeLook: makeLook,

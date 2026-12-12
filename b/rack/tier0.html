@@ -217,7 +217,7 @@ html, body {
   left: 50%; transform: translateX(-50%);
   z-index: 20;
   display: flex; flex-direction: column; gap: 8px;
-  width: min(760px, calc(100vw - 24px));
+  width: min(960px, calc(100vw - 24px));
   background: var(--glass); border: 1px solid var(--rule);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   padding: 9px 14px; border-radius: 6px;
@@ -242,6 +242,19 @@ html, body {
 }
 .dock-sep { width: 1px; height: 24px; background: var(--rule); flex-shrink: 0; }
 .dock-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.mat-pills {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: rgba(14, 14, 13, 0.42); border: 1px solid var(--rule);
+  border-radius: 999px; padding: 2px;
+}
+.mat-pill {
+  appearance: none; border: 0; background: transparent; color: var(--alum);
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 5px 8px; border-radius: 999px; cursor: pointer; transition: background 140ms ease, color 140ms ease;
+}
+.mat-pill:hover { color: var(--milk); }
+.mat-pill.active { background: var(--milk); color: var(--ink); }
+@media (max-width: 1040px) { .mat-pills { display: none; } }
 .ctrl { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ctrl label { font-size: 9px; letter-spacing: 0.14em; color: var(--alum); text-transform: uppercase; }
 .ctrl .val { font-size: 10px; color: var(--sand); min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -377,6 +390,13 @@ input[type="range"]::-moz-range-thumb {
     </div>
     <div class="dock-sep" aria-hidden="true"></div>
     <div class="dock-controls">
+      <div class="mat-pills" id="matPills" role="group" aria-label="Fabric Material">
+        <button class="mat-pill" type="button" data-mat="wool" aria-pressed="false">Wool</button>
+        <button class="mat-pill" type="button" data-mat="silk" aria-pressed="false">Silk</button>
+        <button class="mat-pill" type="button" data-mat="cotton" aria-pressed="false">Cotton</button>
+        <button class="mat-pill" type="button" data-mat="leather" aria-pressed="false">Leather</button>
+        <button class="mat-pill" type="button" data-mat="cashmere" aria-pressed="false">Cashmere</button>
+      </div>
       <div class="ctrl">
         <label for="sLight">Window Light</label>
         <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Window Light Azimuth" />
@@ -492,12 +512,31 @@ function activeGarment() {
 }
 
 function emitState() {
+  const g = activeGarment();
   postToHost({
     type: 'wardrobe:rack:state',
     tier: 'tier0',
     selectedId: currentSelectedId(),
+    material: g ? g.material : undefined,
     muted,
   });
+}
+
+function applyMaterialOverride(g, matKey) {
+  const key = String(matKey || '').toLowerCase().trim();
+  const preset = MATERIAL_PRESETS[key];
+  if (!g || !preset) return false;
+  g.material = key;
+  g.matId = preset.matId;
+  g.sheen = preset.sheen;
+  g.rough = preset.rough;
+  g.aniso = preset.aniso;
+  g.fold = preset.fold;
+  g.weave = preset.weave;
+  g.stiffness = key === 'leather' ? 1.38 : key === 'silk' ? 0.72 : key === 'cashmere' ? 0.94 : key === 'wool' ? 1.14 : 1.02;
+  g.damping = key === 'silk' ? 1.38 : key === 'leather' ? 0.76 : 1.0;
+  g.flutterGain = key === 'silk' ? 1.36 : key === 'leather' ? 0.70 : key === 'cashmere' ? 0.88 : 0.96;
+  return true;
 }
 
 function syncSpecsUI() {
@@ -547,6 +586,13 @@ function syncAvailabilityUI(idxOverride = null) {
   $('spRetryBtn').hidden = !spUnavail;
   $('spWearBtn').disabled = spDisableWear;
   $('spWearBtn').setAttribute('aria-busy', String(wearPending));
+
+  const matBtns = document.querySelectorAll('#matPills .mat-pill');
+  matBtns.forEach(btn => {
+    const active = Boolean(g && btn.dataset.mat === g.material);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
 }
 
 function setMutedState(flag, shouldEmit = true) {
@@ -763,7 +809,14 @@ function inspectGarment(i) {
     sfx('playSelectTick', panX(g.x));
     sfx('playLiftWhoosh', 1, panX(g.x));
     sfx('playFabricRustle', g.material, 0.55, panX(g.x));
-    $('spTag').textContent = g.isUserUpload ? 'YOUR PIECE · 2.5D PBR' : `${g.material.toUpperCase()} · 2.5D PBR`;
+    const tagPrefix = g.sourceKind === 'saved-profile'
+      ? 'SAVED IN PROFILE'
+      : g.sourceKind === 'saved-look'
+        ? 'FROM YOUR LOOK'
+        : g.isUserUpload
+          ? 'YOUR PIECE'
+          : g.material.toUpperCase();
+    $('spTag').textContent = `${tagPrefix} · 2.5D PBR`;
     $('spName').textContent = g.title;
     $('spMeta').textContent = g.subtitle;
     syncAvailabilityUI(next);
@@ -789,6 +842,9 @@ function emitWearCurrent() {
     id: g.id,
     title: g.title,
     demoUrl: g.demoUrl,
+    previewUrl: g.cutoutUrl || null,
+    sourceUrl: g.sourceUrl || g.cutoutUrl || null,
+    sourceKind: g.sourceKind || (g.isUserUpload ? 'upload' : 'studio'),
     isUserUpload: Boolean(g.isUserUpload),
     material: g.material,
   };
@@ -834,12 +890,27 @@ $('bSpecs').addEventListener('click', () => {
 $('bSwitch3D').addEventListener('click', () => {
   sfx('unlock');
   sfx('playSelectTick', 0);
+  const cur = activeGarment();
   postToHost({
     type: 'wardrobe:rack:switch',
     tier: 'tier1',
     selectedId: currentSelectedId(),
+    material: cur ? cur.material : undefined,
     muted,
   });
+});
+$('matPills')?.addEventListener('click', ev => {
+  const btn = ev.target?.closest?.('.mat-pill');
+  if (!btn || !btn.dataset.mat) return;
+  const g = activeGarment();
+  if (!g) return;
+  sfx('unlock');
+  if (applyMaterialOverride(g, btn.dataset.mat)) {
+    if (!reducedMotion) { g.swingVel += 0.35; g.flutter = 0.72; }
+    sfx('playFabricRustle', g.material, 0.65, panX(g.x));
+    syncAvailabilityUI();
+    emitState();
+  }
 });
 $('bCloseRack').addEventListener('click', () => {
   postToHost({ type: 'wardrobe:rack:close' });
@@ -916,10 +987,16 @@ window.addEventListener('message', ev => {
       ? resolveRackGarments(msg.userItems)
       : STUDIO_GARMENTS;
     loadGarments(resolved, msg.selectedId || null);
+    if (msg.materialOverrides && typeof msg.materialOverrides === 'object') {
+      for (const g of garments) {
+        if (msg.materialOverrides[g.id]) applyMaterialOverride(g, msg.materialOverrides[g.id]);
+      }
+      syncAvailabilityUI();
+    }
   } else if (msg.type === 'wardrobe:rack:wear-result') {
     wearPending = false;
     syncAvailabilityUI();
-    if (msg.ok === false) {
+    if (msg.ok === false && msg.code !== 'cancelled') {
       const fallbackMsg = msg.code === 'slots_full'
         ? 'All 5 garment slots are full — remove one item in the mirror to add another.'
         : 'Unable to apply this piece in the mirror right now.';
@@ -1004,8 +1081,11 @@ void main(){
     float lv = t.a > .2 ? lum(t.rgb/max(t.a,.001)) : bL;
     s[k++] = mix(bL, lv, smoothstep(.2, .8, t.a));
   }
-  float gx = -s[0]+s[2]-2.*s[3]+2.*s[5]-s[6]+s[8];
-  float gy = -s[0]-2.*s[1]-s[2]+s[6]+2.*s[7]+s[8];
+  float rawGx = -s[0]+s[2]-2.*s[3]+2.*s[5]-s[6]+s[8];
+  float rawGy = -s[0]-2.*s[1]-s[2]+s[6]+2.*s[7]+s[8];
+  // Softly clamp high-contrast print/logo gradients so patterns don't emboss like plastic
+  float gx = rawGx / (1.0 + abs(rawGx) * 2.1);
+  float gy = rawGy / (1.0 + abs(rawGy) * 2.1);
   float tm = smoothstep(.14, .28, uv.y), edgeM = smoothstep(.35, .92, tx.a);
   vec2 nXY = vec2(-gx,-gy)*u_fld + (vec2((uv.x-.5)*1.28, (uv.y-.48)*.26) + weave(uv))*tm;
   vec3 N = normalize(vec3(nXY.x, -nXY.y, 1.));
@@ -1167,17 +1247,93 @@ function disposeGarmentTextures() {
 function floodFillWhiteBg(imgData, w, h) {
   const d = imgData.data;
   const total = w * h;
+  if (total < 16) return;
+
+  // 1. Existing-alpha guard: skip matting if image is already a real RGBA cutout
+  let transparentCount = 0;
+  const alphaStride = Math.max(1, Math.floor(total / 2048));
+  let sampledAlpha = 0;
+  for (let i = 0; i < total; i += alphaStride) {
+    sampledAlpha++;
+    if (d[i * 4 + 3] < 200) transparentCount++;
+  }
+  if (sampledAlpha > 0 && transparentCount / sampledAlpha >= 0.06) return;
+
+  // 2. Sample all 4 edges (24 points) to estimate median studio backdrop & uniformity
+  const borderSamples = [];
+  const stepX = Math.max(1, Math.floor((w - 1) / 6));
+  const stepY = Math.max(1, Math.floor((h - 1) / 6));
+  for (let x = 0; x < w; x += stepX) {
+    borderSamples.push(x, (h - 1) * w + x);
+  }
+  for (let y = stepY; y < h - stepY; y += stepY) {
+    borderSamples.push(y * w, y * w + (w - 1));
+  }
+  const rs = [], gs = [], bs = [];
+  for (const idx of borderSamples) {
+    const p = idx * 4;
+    if (d[p + 3] > 200) { rs.push(d[p]); gs.push(d[p + 1]); bs.push(d[p + 2]); }
+  }
+  if (rs.length < 4) return;
+  rs.sort((a, b) => a - b); gs.sort((a, b) => a - b); bs.sort((a, b) => a - b);
+  const mid = rs.length >> 1;
+  const bgR = rs[mid], bgG = gs[mid], bgB = bs[mid];
+
+  let madSum = 0;
+  for (let i = 0; i < rs.length; i++) {
+    madSum += Math.abs(rs[i] - bgR) + Math.abs(gs[i] - bgG) + Math.abs(bs[i] - bgB);
+  }
+  const mad = madSum / (rs.length * 3);
+
+  // Soft-feathered studio frame fallback for busy/complex real-room backgrounds
+  const applyEditorialFeatherFrame = () => {
+    const padX = Math.max(4, Math.round(w * 0.055));
+    const padY = Math.max(4, Math.round(h * 0.055));
+    const rad = Math.max(8, Math.round(Math.min(w, h) * 0.06));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = Math.max(0, padX - x, x - (w - 1 - padX));
+        const dy = Math.max(0, padY - y, y - (h - 1 - padY));
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0) {
+          const factor = clamp(1 - dist / rad, 0, 1);
+          const idx4 = (y * w + x) * 4 + 3;
+          d[idx4] = Math.round(d[idx4] * factor * factor);
+        }
+      }
+    }
+  };
+
+  if (mad > 28) {
+    applyEditorialFeatherFrame();
+    return;
+  }
+
+  // 3. Adaptive border-connected flood fill (handles white, warm cream, cool grey, uniform studio backdrops)
+  const tol = clamp(32 + mad * 0.9, 32, 54);
+  const tolSq = tol * tol;
+  const softTolSq = (tol + 18) * (tol + 18);
+  const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+  const bgSat = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+  const isNeutralBright = bgLum >= 215 && bgSat <= 28;
+
   const visited = new Uint8Array(total);
   const stack = new Int32Array(total);
   let sp = 0;
+  let removedCount = 0;
 
   const isBg = idx => {
     const p = idx * 4;
     if (d[p + 3] < 16) return true;
     const r = d[p], g = d[p + 1], b = d[p + 2];
-    const minRGB = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    const maxRGB = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    return minRGB >= 238 && (maxRGB - minRGB) <= 18;
+    const dr = r - bgR, dg = g - bgG, db = b - bgB;
+    if (dr * dr + dg * dg + db * db <= tolSq) return true;
+    if (isNeutralBright) {
+      const minRGB = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const maxRGB = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      if (minRGB >= 234 && (maxRGB - minRGB) <= 22) return true;
+    }
+    return false;
   };
 
   const push = idx => {
@@ -1192,12 +1348,23 @@ function floodFillWhiteBg(imgData, w, h) {
 
   while (sp > 0) {
     const idx = stack[--sp];
-    d[idx * 4 + 3] = 0;
+    removedCount++;
     const x = idx % w, y = (idx - x) / w;
     if (x > 0) push(idx - 1);
     if (x + 1 < w) push(idx + 1);
     if (y > 0) push(idx - w);
     if (y + 1 < h) push(idx + w);
+  }
+
+  // YOPE StickerRenderer coverage guard: reject over-aggressive or ineffective mattes
+  const fgRatio = 1 - removedCount / total;
+  if (fgRatio < 0.06 || fgRatio > 0.96) {
+    if (fgRatio > 0.96) applyEditorialFeatherFrame();
+    return;
+  }
+
+  for (let i = 0; i < total; i++) {
+    if (visited[i]) d[i * 4 + 3] = 0;
   }
 
   for (let y = 1; y < h - 1; y++) {
@@ -1206,10 +1373,9 @@ function floodFillWhiteBg(imgData, w, h) {
       if (visited[idx]) continue;
       if (!(visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) continue;
       const p = idx * 4;
-      const r = d[p], g = d[p + 1], b = d[p + 2];
-      const minRGB = Math.min(r, g, b), maxRGB = Math.max(r, g, b);
-      if (minRGB >= 218 && (maxRGB - minRGB) <= 24) {
-        d[p + 3] = Math.round(d[p + 3] * 0.35);
+      const dr = d[p] - bgR, dg = d[p + 1] - bgG, db = d[p + 2] - bgB;
+      if (dr * dr + dg * dg + db * db <= softTolSq) {
+        d[p + 3] = Math.round(d[p + 3] * 0.32);
       }
     }
   }
@@ -1477,6 +1643,8 @@ function buildGarmentRecord(spec, idx, count) {
     material: matKey,
     matId: preset.matId,
     cutoutUrl: String(spec.cutoutUrl || ''),
+    sourceUrl: String(spec.sourceUrl || spec.cutoutUrl || ''),
+    sourceKind: spec.sourceKind || (spec.isUserUpload ? 'upload' : 'studio'),
     demoUrl: spec.demoUrl != null ? String(spec.demoUrl) : null,
     isUserUpload: Boolean(spec.isUserUpload),
     needsMatting: Boolean(spec.needsMatting),

@@ -5,8 +5,16 @@
 
 export const RAIL_MIN_X = 0.435;
 export const RAIL_MAX_X = 0.672;
-export const MAX_USER_GARMENTS = 3;
+export const MAX_USER_GARMENTS = 5;
 export const MAX_RACK_GARMENTS = 6;
+
+const MATERIAL_DRAPE_LABEL = Object.freeze({
+  wool: 'tailored wool drape',
+  silk: 'liquid silk drape',
+  cotton: 'crisp cotton drape',
+  leather: 'structured leather drape',
+  cashmere: 'plush cashmere drape'
+});
 
 export const MATERIAL_PROFILES = Object.freeze({
   wool: Object.freeze({
@@ -155,7 +163,85 @@ const SAFE_BLOB_RE = /^blob:(https?:\/\/[^/\s]+)\/[A-Za-z0-9._-]+$/i;
 const WHITELISTED_STUDIO_ASSET_RE = /^\.\/assets\/studio-[a-z0-9-]+\.png(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_DEMO_REL_RE = /^\.\.\/demo\/garment-[a-z0-9-]+\.jpg(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_ABS_PREVIEW_RE =
-  /^\/(?:(?:b\/demo\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|b\/rack\/assets\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|api\/profile\/media\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp|avif))(?:\?[A-Za-z0-9._=&-]+)?|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?)$/i;
+  /^\/(?:(?:b\/demo\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|b\/rack\/assets\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif))(?:\?[A-Za-z0-9._=&-]+)?|api\/profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+(?:\?preview=1)?)$/i;
+
+export function planLiveReferenceCells(count, width = 1024, height = 1024) {
+  const n = Math.trunc(Number(count) || 0);
+  if (n <= 0) return [];
+  const padding = 48;
+  const gap = 24;
+  const columns = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+  const rows = Math.ceil(n / columns);
+  const usableWidth = width - padding * 2 - gap * (columns - 1);
+  const usableHeight = height - padding * 2 - gap * (rows - 1);
+  const cellWidth = Math.floor(usableWidth / columns);
+  const cellHeight = Math.floor(usableHeight / rows);
+  if (cellWidth < 1 || cellHeight < 1) return [];
+  return Array.from({ length: n }, (_, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    return {
+      left: padding + column * (cellWidth + gap),
+      top: padding + row * (cellHeight + gap),
+      width: cellWidth,
+      height: cellHeight
+    };
+  });
+}
+
+export function inferGarmentProfile(raw) {
+  const explicit = typeof raw?.material === 'string' ? raw.material.toLowerCase().trim() : '';
+  const obs = raw?.observed && typeof raw.observed === 'object' ? raw.observed : null;
+  const obsMat = Array.isArray(obs?.material) ? obs.material.join(' ') : typeof obs?.material === 'string' ? obs.material : '';
+  const hint = [
+    raw?.title || '',
+    raw?.category || '',
+    obs?.garment_type || '',
+    obsMat
+  ].join(' ').toLowerCase();
+
+  let material = MATERIAL_PROFILES[explicit] ? explicit : 'cotton';
+  if (!MATERIAL_PROFILES[explicit]) {
+    if (/\b(?:leather|suede|calfskin|sheepskin|biker|moto)\b|faux.?leather/.test(hint)) {
+      material = 'leather';
+    } else if (/\b(?:silk|satin|chiffon|slip|charmeuse|organza|velvet)\b/.test(hint)) {
+      material = 'silk';
+    } else if (/\b(?:cashmere|knit|sweater|cardigan|pullover|mohair|merino|jumper|hoodie|fleece)\b/.test(hint)) {
+      material = 'cashmere';
+    } else if (/\b(?:wool|coat|blazer|trench|tweed|tailored|overcoat|peacoat|outerwear|jacket)\b/.test(hint)) {
+      material = 'wool';
+    } else {
+      material = 'cotton';
+    }
+  }
+
+  let silhouette = 'user';
+  let widthRatio = 0.096;
+  let heightRatio = 0.385;
+  if (/\b(?:one_piece|dress|gown|jumpsuit|slip)\b/.test(hint)) {
+    silhouette = 'dress';
+    widthRatio = 0.078;
+    heightRatio = 0.495;
+  } else if (/\b(?:outerwear|coat|trench|overcoat|blazer)\b/.test(hint)) {
+    silhouette = 'blazer';
+    widthRatio = 0.100;
+    heightRatio = 0.430;
+  } else if (/\b(?:jacket|biker|moto|bomber)\b/.test(hint)) {
+    silhouette = 'jacket';
+    widthRatio = 0.098;
+    heightRatio = 0.355;
+  } else if (/\b(?:bottom|trouser|trousers|pant|pants|jean|jeans|skirt|shorts)\b/.test(hint)) {
+    silhouette = 'bottom';
+    widthRatio = 0.084;
+    heightRatio = 0.425;
+  } else if (/\b(?:knit|sweater|cardigan|pullover|hoodie)\b/.test(hint)) {
+    silhouette = 'knit';
+    widthRatio = 0.098;
+    heightRatio = 0.355;
+  }
+
+  return { material, silhouette, widthRatio, heightRatio };
+}
 
 export function isSafeGarmentUrl(url) {
   if (typeof url !== 'string' || !url.length) return false;
@@ -217,22 +303,45 @@ export function normalizeUserGarments(rawItems) {
         ? raw.title.trim()
         : `Your garment ${normalized.length + 1}`;
 
+    const inferred = inferGarmentProfile(raw);
+    const matProfile = MATERIAL_PROFILES[inferred.material] || MATERIAL_PROFILES.cotton;
+    const sourceKind =
+      raw.sourceKind === 'saved-profile' || raw.sourceKind === 'saved-look'
+        ? raw.sourceKind
+        : 'upload';
+    const sourcePrefix =
+      sourceKind === 'saved-profile'
+        ? 'Saved in profile'
+        : sourceKind === 'saved-look'
+          ? 'From your look'
+          : 'Your piece';
+    const subtitle =
+      typeof raw.subtitle === 'string' && raw.subtitle.trim()
+        ? raw.subtitle.trim()
+        : `${sourcePrefix} · ${MATERIAL_DRAPE_LABEL[inferred.material] || 'studio cotton drape'}`;
+    const rawSourceUrl = typeof raw.sourceUrl === 'string' && isSafeGarmentUrl(raw.sourceUrl) ? raw.sourceUrl : previewUrl;
+
     normalized.push({
       id,
       title,
-      subtitle: 'Your uploaded piece · studio cotton drape',
-      material: 'cotton',
+      subtitle,
+      material: inferred.material,
+      silhouette: inferred.silhouette,
+      category: typeof raw.category === 'string' && raw.category.trim() ? raw.category.trim() : null,
+      sourceKind,
       cutoutUrl: previewUrl,
       previewUrl,
+      sourceUrl: rawSourceUrl,
       demoUrl: null,
       glbUrl: null,
       railNormX: 0.5,
-      widthRatio: 0.096,
-      heightRatio: 0.385,
+      widthRatio: inferred.widthRatio,
+      heightRatio: inferred.heightRatio,
       isUserUpload: true,
-      needsMatting: true,
-      physics: { ...MATERIAL_PROFILES.cotton.physics },
-      pbr: { ...MATERIAL_PROFILES.cotton.pbr }
+      needsMatting: raw.needsMatting === false ? false : true,
+      swatch: typeof raw.swatch === 'string' && /^#[0-9a-f]{3,6}$/i.test(raw.swatch.trim()) ? raw.swatch.trim() : null,
+      physics: { ...matProfile.physics },
+      pbr: { ...matProfile.pbr }
     });
   }
 

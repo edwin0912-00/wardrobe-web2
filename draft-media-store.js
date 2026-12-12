@@ -85,7 +85,10 @@ export function serializeDraftMedia({ main = null, face = null, items = [] } = {
   const serializedItems = Array.isArray(items) ? items.map((item) => ({
     id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : createDurableItemId(),
     rackId: typeof item?.rackId === 'string' && item.rackId.trim() ? item.rackId.trim() : null,
+    savedGarmentId: typeof item?.savedGarmentId === 'string' && item.savedGarmentId.trim() ? item.savedGarmentId.trim() : null,
     title: typeof item?.title === 'string' && item.title.trim() ? item.title.trim() : null,
+    category: typeof item?.category === 'string' && item.category.trim() ? item.category.trim() : null,
+    material: typeof item?.material === 'string' && item.material.trim() ? item.material.trim() : null,
     fromStudioRack: Boolean(item?.fromStudioRack),
     name: typeof item?.name === 'string' ? item.name : 'Річ',
     file: storedFile(item?.file),
@@ -106,7 +109,10 @@ export function deserializeDraftMedia(record, FileImpl = globalThis.File) {
   const items = (Array.isArray(record.items) ? record.items : []).map((item) => ({
     id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : createDurableItemId(),
     rackId: typeof item?.rackId === 'string' && item.rackId.trim() ? item.rackId.trim() : null,
+    savedGarmentId: typeof item?.savedGarmentId === 'string' && item.savedGarmentId.trim() ? item.savedGarmentId.trim() : null,
     title: typeof item?.title === 'string' && item.title.trim() ? item.title.trim() : null,
+    category: typeof item?.category === 'string' && item.category.trim() ? item.category.trim() : null,
+    material: typeof item?.material === 'string' && item.material.trim() ? item.material.trim() : null,
     fromStudioRack: Boolean(item?.fromStudioRack),
     name: typeof item?.name === 'string' ? item.name : 'Річ',
     file: fileFromStored(item?.file, FileImpl),

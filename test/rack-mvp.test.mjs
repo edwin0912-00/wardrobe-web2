@@ -5,8 +5,10 @@ import vm from 'node:vm';
 import {
   MATERIAL_PROFILES,
   STUDIO_GARMENTS,
+  inferGarmentProfile,
   isSafeGarmentUrl,
   normalizeUserGarments,
+  planLiveReferenceCells,
   resolveRackGarments
 } from '../b/rack/garment-catalog.js';
 import {
@@ -235,7 +237,8 @@ async function bootRackShell({
       advanceTo(leg) {
         advanceCalls.push(leg);
       }
-    }
+    },
+    AbortController: globalThis.AbortController
   };
   mockWindow.window = mockWindow;
 
@@ -431,39 +434,49 @@ test('isSafeGarmentUrl blocks traversal, encoded slashes/dots, SVG/HTML data URL
     '../demo/garment-jacket.jpg',
     '/b/demo/garment-blazer.jpg?v=20261212',
     '/b/rack/assets/studio-knit.png',
-    '/api/profile/media/abc-123/preview.png?v=1',
-    '/api/runs/run_01/garments/0?preview=1'
+    '/api/profile/looks/look_abc-123/garments/0?preview=1',
+    '/api/runs/run_01/garments/0?preview=1',
+    '/api/runs/run_01/visual-assets/asset_01?preview=1'
   ];
   for (const url of accepted) {
     assert.equal(isSafeGarmentUrl(url), true, `expected accept: ${JSON.stringify(url)}`);
   }
+  assert.equal(isSafeGarmentUrl('/api/profile/looks/look_abc-123/live-reference.png'), false, 'composite sheet must not be treated as an individual wearable garment');
 });
 
-test('normalizeUserGarments rejects unsafe URLs, skips fromStudioRack, accepts safe URLs, and caps at 3', () => {
+test('normalizeUserGarments rejects unsafe URLs, skips fromStudioRack, infers materials, and caps at 5', () => {
   const raw = [
     { id: 'bad-js', title: 'XSS', previewUrl: 'javascript:alert(1)' },
     { id: 'bad-trav', title: 'Trav', previewUrl: '../../api/health' },
     { id: 'bad-svg', title: 'DataSVG', previewUrl: 'data:image/svg+xml;base64,PHN2Zz4=' },
     { id: 'studio-dup', title: 'Blazer', previewUrl: '/b/demo/garment-blazer.jpg', fromStudioRack: true },
     { id: 'u1', title: 'My Trench', previewUrl: 'blob:https://site.madeforthisjob.com/1111-2222' },
-    { id: 'u2', title: 'Silk Scarf', previewUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+    { id: 'u2', title: 'Silk Slip Dress', previewUrl: 'data:image/png;base64,iVBORw0KGgo=' },
     { id: 'u3', title: 'Linen Shirt', previewUrl: '/api/runs/run_01/garments/0?preview=1' },
-    { id: 'u4', title: 'Overflow Item', previewUrl: '../demo/garment-jacket.jpg' }
+    { id: 'u4', title: 'Biker Leather Jacket', previewUrl: '/api/profile/looks/lk-1/garments/0?preview=1', sourceKind: 'saved-profile', needsMatting: false },
+    { id: 'u5', title: 'Cashmere Sweater', previewUrl: '../demo/garment-knit.jpg' },
+    { id: 'u6', title: 'Overflow Item', previewUrl: '../demo/garment-jacket.jpg' }
   ];
 
   const normalized = normalizeUserGarments(raw);
-  assert.equal(normalized.length, 3);
+  assert.equal(normalized.length, 5);
   assert.deepEqual(
     normalized.map((g) => g.id),
-    ['u1', 'u2', 'u3']
+    ['u1', 'u2', 'u3', 'u4', 'u5']
   );
 
+  assert.equal(normalized[0].material, 'wool');
+  assert.equal(normalized[1].material, 'silk');
+  assert.equal(normalized[1].silhouette, 'dress');
+  assert.equal(normalized[2].material, 'cotton');
+  assert.equal(normalized[3].material, 'leather');
+  assert.equal(normalized[3].sourceKind, 'saved-profile');
+  assert.equal(normalized[3].needsMatting, false);
+  assert.equal(normalized[4].material, 'cashmere');
   for (const item of normalized) {
     assert.equal(item.isUserUpload, true);
-    assert.equal(item.needsMatting, true);
-    assert.equal(item.material, 'cotton');
-    assert.deepEqual(item.physics, MATERIAL_PROFILES.cotton.physics);
-    assert.deepEqual(item.pbr, MATERIAL_PROFILES.cotton.pbr);
+    assert.deepEqual(item.physics, MATERIAL_PROFILES[item.material].physics);
+    assert.deepEqual(item.pbr, MATERIAL_PROFILES[item.material].pbr);
   }
 });
 
@@ -500,7 +513,7 @@ test('rack-shell enforces closed/origin/source/navToken guards, inert containmen
   });
 
   const rack = env.window.wardrobeRack;
-  assert.equal(rack.version, '20261212-mvp2');
+  assert.equal(rack.version, '20261212-mvp3');
 
   // While closed, messages must be completely ignored
   env.sendMessage({
@@ -515,7 +528,7 @@ test('rack-shell enforces closed/origin/source/navToken guards, inert containmen
   assert.equal(rack.isOpen(), true);
   const token0 = rack.activeNavToken();
   assert.match(token0, /^nav_1_/);
-  assert.equal(env.frame.getAttribute('src'), `rack/tier0.html?v=20261212-mvp2&token=${token0}`);
+  assert.equal(env.frame.getAttribute('src'), `rack/tier0.html?v=20261212-mvp3&token=${token0}`);
 
   // Sibling regions are marked inert while modal is open (fallback selector path excludes ancestor [data-stage])
   assert.equal(env.siblings.trackEl.inert, true);
@@ -554,7 +567,8 @@ test('rack-shell enforces closed/origin/source/navToken guards, inert containmen
     muted: false,
     reducedMotion: true,
     hasUserModel: true,
-    userItems: [{ id: 'uuid-1', title: 'My Coat', previewUrl: 'blob:https://site.madeforthisjob.com/1' }]
+    userItems: [{ id: 'uuid-1', title: 'My Coat', previewUrl: 'blob:https://site.madeforthisjob.com/1' }],
+    materialOverrides: {}
   });
 
   // Switch tier generates a fresh navToken and invalidates the old token
@@ -1201,4 +1215,700 @@ test('two-run behavioral regression: delayed look:saved keeps step=items and fai
     Array.from(ui.getRackSyncState().items, (it) => it.title),
     ['Double-Breasted Wool Coat', 'Graphite Cashmere Knit']
   );
+});
+
+test('planLiveReferenceCells matches beta deterministic 1024x1024 cell grid for 1..5 items', () => {
+  const c1 = planLiveReferenceCells(1);
+  assert.equal(c1.length, 1);
+  assert.deepEqual(c1[0], { left: 48, top: 48, width: 928, height: 928 });
+
+  const c2 = planLiveReferenceCells(2);
+  assert.equal(c2.length, 2);
+  assert.deepEqual(c2[0], { left: 48, top: 48, width: 452, height: 928 });
+  assert.deepEqual(c2[1], { left: 524, top: 48, width: 452, height: 928 });
+
+  const c4 = planLiveReferenceCells(4);
+  assert.equal(c4.length, 4);
+  assert.deepEqual(c4[3], { left: 524, top: 524, width: 452, height: 452 });
+
+  const c5 = planLiveReferenceCells(5);
+  assert.equal(c5.length, 5);
+  assert.equal(c5[0].width, 293);
+  assert.equal(c5[0].height, 452);
+});
+
+test('inferGarmentProfile infers material & silhouette from observed metadata and titles', () => {
+  assert.equal(inferGarmentProfile({ title: 'Vintage Moto', observed: { material: ['calfskin'] } }).material, 'leather');
+  const silkDress = inferGarmentProfile({ category: 'one_piece', observed: { garment_type: 'satin slip dress' } });
+  assert.equal(silkDress.material, 'silk');
+  assert.equal(silkDress.silhouette, 'dress');
+  assert.equal(inferGarmentProfile({ title: 'Chunky Cardigan' }).material, 'cashmere');
+  assert.equal(inferGarmentProfile({ category: 'outerwear', title: 'Overcoat' }).material, 'wool');
+  assert.equal(inferGarmentProfile({ title: 'White Tee' }).material, 'cotton');
+});
+
+test('saved profile looks sync into getRackSyncState and wearFromRack fetches saved pieces cleanly', async () => {
+  let bridgeListener = null;
+  let fetchedUrls = [];
+  const savedProfile = {
+    profile_id: 'prof_1',
+    looks: [
+      {
+        look_id: 'look_saved_01',
+        image_url: '/api/profile/looks/look_saved_01/image',
+        garments: [
+          {
+            id: 'saved-look_saved_01-0',
+            category: 'outerwear',
+            observed: { garment_type: 'Espresso Leather Biker Jacket', material: ['leather'] },
+            preview_url: '/api/profile/looks/look_saved_01/garments/0?preview=1'
+          }
+        ]
+      }
+    ]
+  };
+  const bridgeState = {
+    availability: 'ready',
+    available: true,
+    ready: true,
+    activeKind: 'look',
+    phase: 'idle',
+    run: null,
+    result: null,
+    savedLook: null,
+    profile: savedProfile,
+    deliveries: []
+  };
+  const mockBridge = {
+    state: () => bridgeState,
+    subscribe(fn) { bridgeListener = fn; fn(bridgeState); return () => {}; },
+    canStartLook: () => true
+  };
+
+  const { ui } = await bootWardrobeUI({
+    bridge: mockBridge,
+    fetchImpl: async (url) => {
+      fetchedUrls.push(String(url));
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+      };
+    }
+  });
+
+  // Saved profile garment appears in rack sync even with empty active draft!
+  const syncBefore = ui.getRackSyncState();
+  assert.equal(syncBefore.items.length, 1);
+  assert.equal(syncBefore.items[0].id, 'saved-look_saved_01-0');
+  assert.equal(syncBefore.items[0].sourceKind, 'saved-profile');
+  assert.equal(syncBefore.items[0].needsMatting, false);
+
+  // Wear the saved profile garment -> stages model + fetches garment -> commits to active draft
+  const res = await ui.wearFromRack({
+    id: 'saved-look_saved_01-0',
+    title: 'Espresso Leather Biker Jacket',
+    isUserUpload: true,
+    sourceKind: 'saved-profile'
+  });
+  assert.equal(res.ok, true);
+  assert.equal(ui.state().stepId, 'items');
+  assert.ok(fetchedUrls.some((u) => u.includes('/api/profile/looks/look_saved_01/garments/0?preview=1')));
+  assert.equal(ui.getRackSyncState().hasUserModel, true);
+
+  // Wearing the same saved garment a second time deduplicates cleanly
+  const countBeforeDup = ui.getRackSyncState().items.length;
+  const resDup = await ui.wearFromRack({
+    id: 'saved-look_saved_01-0',
+    title: 'Espresso Leather Biker Jacket',
+    isUserUpload: true,
+    sourceKind: 'saved-profile'
+  });
+  assert.equal(resDup.ok, true);
+  assert.equal(ui.getRackSyncState().items.length, countBeforeDup);
+});
+
+test('rack-shell persists materialOverrides across tier switches and hydrates async prepareRackSyncState with token guard', async () => {
+  let asyncItems = [];
+  let resolvePrep = null;
+  const env = await bootRackShell({
+    syncState: { hasUserModel: true, items: [] }
+  });
+  env.window.ui.getRackSyncState = () => ({ hasUserModel: true, items: asyncItems });
+  env.window.ui.prepareRackSyncState = () => new Promise((r) => { resolvePrep = r; });
+
+  const rack = env.window.wardrobeRack;
+  rack.open('tier0');
+  const tok1 = rack.activeNavToken();
+
+  // Trigger ready -> sends initial init + kicks off prepareRackSyncState
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:ready', tier: 'tier0', token: tok1 }
+  });
+  const posted = () => env.frame.contentWindow.posted.map((entry) => entry.data);
+  const initCountBeforePrep = posted().filter((m) => m.type === 'wardrobe:rack:init').length;
+  assert.equal(initCountBeforePrep, 1);
+
+  // Resolve async saved-profile hydration -> sends updated init with saved items
+  asyncItems = [{ id: 'saved-lk1-0', title: 'Saved Outerwear', previewUrl: 'data:image/png;base64,iVBORw0KGgo=', sourceKind: 'saved-profile' }];
+  resolvePrep({ hasUserModel: true, items: asyncItems });
+  await new Promise((r) => setTimeout(r, 10));
+  const initsAfterPrep = posted().filter((m) => m.type === 'wardrobe:rack:init');
+  assert.equal(initsAfterPrep.length, 2);
+  assert.equal(initsAfterPrep[1].userItems[0].id, 'saved-lk1-0');
+
+  // Switch material to silk on tier0, then switch to tier1 -> materialOverrides preserved in tier1 init!
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:state', tier: 'tier0', selectedId: 'saved-lk1-0', material: 'silk', token: tok1 }
+  });
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:switch', tier: 'tier1', selectedId: 'saved-lk1-0', material: 'silk', token: tok1 }
+  });
+  const tok2 = rack.activeNavToken();
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:ready', tier: 'tier1', token: tok2 }
+  });
+  const tier1Init = posted().filter((m) => m.type === 'wardrobe:rack:init').pop();
+  assert.equal(tier1Init.selectedId, 'saved-lk1-0');
+  assert.equal(tier1Init.materialOverrides['saved-lk1-0'], 'silk');
+});
+
+test('saved-profile isolation, bounded live-reference cache, visual-assets parity, and canonical savedGarmentId dedup', async () => {
+  // 1) Draft schema preserves savedGarmentId, category, and material across reload
+  const rawFile = new File([new Uint8Array([137, 80, 78, 71])], 'dress.png', { type: 'image/png' });
+  const serialized = serializeDraftMedia({
+    items: [{
+      id: 'draft-uuid-1',
+      savedGarmentId: 'saved-lkA-0',
+      title: 'Saved Silk Dress',
+      category: 'one_piece',
+      material: 'silk',
+      name: 'dress.png',
+      file: rawFile
+    }]
+  });
+  const restored = deserializeDraftMedia(serialized, File);
+  assert.equal(restored.items[0].savedGarmentId, 'saved-lkA-0');
+  assert.equal(restored.items[0].category, 'one_piece');
+  assert.equal(restored.items[0].material, 'silk');
+
+  // 2) Live UI probes: deduplication after Wear, visual-assets Wear parity, and profile switch isolation
+  let bridgeListener = null;
+  let releasePendingWearFetch = null;
+  let fetchMode = 'normal';
+  const profileA = {
+    profile_id: 'prof_A',
+    looks: [
+      {
+        look_id: 'lkA_1',
+        image_url: '/api/profile/looks/lkA_1/image',
+        garments: [
+          {
+            id: 'saved-lkA_1-0',
+            category: 'one_piece',
+            observed: { garment_type: 'Silk Slip Dress', material: ['silk'] },
+            preview_url: '/api/runs/r1/visual-assets/asset_01?preview=1'
+          },
+          {
+            id: 'saved-lkA_1-1',
+            category: 'outerwear',
+            observed: { garment_type: 'Wool Coat', material: ['wool'] },
+            preview_url: '/api/profile/looks/lkA_1/garments/1?preview=1'
+          }
+        ]
+      }
+    ]
+  };
+  let bridgeState = {
+    availability: 'ready',
+    available: true,
+    ready: true,
+    activeKind: 'look',
+    phase: 'idle',
+    run: null,
+    result: null,
+    savedLook: null,
+    profile: profileA,
+    deliveries: []
+  };
+  const mockBridge = {
+    state: () => bridgeState,
+    subscribe(fn) { bridgeListener = fn; fn(bridgeState); return () => {}; },
+    canStartLook: () => true
+  };
+
+  const { ui } = await bootWardrobeUI({
+    bridge: mockBridge,
+    fetchImpl: async (url) => {
+      const s = String(url);
+      if (fetchMode === 'hold_garment' && s.includes('/garments/1')) {
+        await new Promise((r) => { releasePendingWearFetch = r; });
+      }
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+      };
+    }
+  });
+
+  // Wear visual-assets saved dress -> accepted (parity with garment-catalog) and NO duplicate rack entry!
+  assert.equal(ui.getRackSyncState().items.length, 2);
+  const w1 = await ui.wearFromRack({ id: 'saved-lkA_1-0', title: 'Silk Slip Dress', isUserUpload: true });
+  assert.equal(w1.ok, true, 'visual-assets saved garment must be wearable');
+  const syncAfterWear = ui.getRackSyncState();
+  assert.equal(syncAfterWear.items.length, 2, 'wearing a saved dress must not produce a duplicate rack entry');
+  assert.equal(syncAfterWear.items.filter((it) => it.id === 'saved-lkA_1-0' || it.savedGarmentId === 'saved-lkA_1-0').length, 1);
+
+  // Start wearing second saved garment from Profile A, then switch to empty Profile B mid-flight
+  fetchMode = 'hold_garment';
+  const pendingWear = ui.wearFromRack({ id: 'saved-lkA_1-1', title: 'Wool Coat', isUserUpload: true });
+  await new Promise((r) => setTimeout(r, 10));
+
+  bridgeState = { ...bridgeState, profile: { profile_id: 'prof_B', looks: [] } };
+  bridgeListener(bridgeState);
+  if (releasePendingWearFetch) releasePendingWearFetch();
+  const w2 = await pendingWear;
+  assert.equal(w2.ok, false, 'profile switch must cancel in-flight saved garment wear from previous profile');
+  assert.equal(w2.code, 'cancelled');
+
+  // Profile A's un-worn saved garments are gone; only independent local draft survives
+  const syncProfileB = ui.getRackSyncState();
+  assert.equal(syncProfileB.items.some((it) => it.id === 'saved-lkA_1-1'), false, 'obsolete profile A saved garments must not leak into profile B');
+  assert.equal(syncProfileB.items.length, 1, 'independent local draft item stays intact');
+});
+
+test('prepareRackSyncState stops fetching once rack is full (5 items) and retries transient HTTP 503', async () => {
+  let metaCalls = 0;
+  let failOnceWith503 = true;
+  const twelveLooks = Array.from({ length: 12 }, (_, idx) => ({
+    look_id: `lk_${idx + 1}`,
+    image_url: `/api/profile/looks/lk_${idx + 1}/image`
+  }));
+  const bridgeState = {
+    availability: 'ready',
+    available: true,
+    ready: true,
+    activeKind: 'look',
+    phase: 'idle',
+    run: null,
+    result: null,
+    savedLook: null,
+    profile: { profile_id: 'prof_12', looks: twelveLooks },
+    deliveries: []
+  };
+  const mockBridge = {
+    state: () => bridgeState,
+    subscribe(fn) { fn(bridgeState); return () => {}; },
+    canStartLook: () => true
+  };
+
+  const { ui, sandbox, mockDocument, revokedUrls } = await bootWardrobeUI({
+    bridge: mockBridge,
+    fetchImpl: async (url) => {
+      const s = String(url);
+      if (s.endsWith('/live-reference')) {
+        metaCalls += 1;
+        if (failOnceWith503) {
+          failOnceWith503 = false;
+          return { ok: false, status: 503, json: async () => ({}) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            look_id: 'lk',
+            width: 1024,
+            height: 1024,
+            items: [
+              { order: 0, category: 'outerwear' },
+              { order: 1, category: 'top' },
+              { order: 2, category: 'bottom' }
+            ]
+          })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+      };
+    }
+  });
+
+  // Provide minimal Image + canvas stubs on sandbox/mockDocument for live-reference slicing
+  sandbox.Image = class FakeImg {
+    set src(v) {
+      this._src = v;
+      this.naturalWidth = 1024;
+      this.naturalHeight = 1024;
+      queueMicrotask(() => this.onload && this.onload());
+    }
+  };
+  const origCreateEl = mockDocument.createElement.bind(mockDocument);
+  mockDocument.createElement = (tag) => {
+    if (tag === 'canvas') {
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ fillStyle: '', fillRect() {}, drawImage() {} }),
+        toBlob: (cb) => cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })),
+        toDataURL: () => 'data:image/png;base64,iVBORw0KGgo='
+      };
+    }
+    return origCreateEl(tag);
+  };
+
+  // First open: look 12 hits transient 503, looks 11 & 10 fill 6 slices -> rack caps at 5 -> STOPS!
+  const first = await ui.prepareRackSyncState();
+  assert.equal(first.items.length, 5);
+  const callsAfterFirst = metaCalls;
+  assert.equal(callsAfterFirst, 3, '1 transient 503 + 2 looks (6 garments >= 5) must stop without fetching all 12 looks');
+
+  // Reopen 3 more times: rack is ALREADY full (5 items) -> ZERO additional network requests!
+  await ui.prepareRackSyncState();
+  await ui.prepareRackSyncState();
+  await ui.prepareRackSyncState();
+  assert.equal(metaCalls, callsAfterFirst, 'reopening a full rack must make 0 additional requests');
+  assert.ok(revokedUrls.length >= 2, 'temporary live-reference decode blob URLs must be revoked');
+});
+
+test('removing last saved look transitions cleanly without crashing lookLede, and same-profile look deletion cancels Wear & invalidates encoding', async () => {
+  let bridgeListener = null;
+  let releaseWearFetch = null;
+  let releaseEncode = null;
+  let liveRefMetaCalls = 0;
+
+  let bridgeState = {
+    availability: 'ready',
+    available: true,
+    ready: true,
+    activeKind: 'look',
+    phase: 'idle',
+    run: null,
+    result: null,
+    savedLook: null,
+    profile: {
+      profile_id: 'prof_same',
+      looks: [
+        {
+          look_id: 'lk_keep',
+          image_url: '/api/profile/looks/lk_keep/image',
+          garments: [{ id: 'saved-lk_keep-0', category: 'top', preview_url: '/api/profile/looks/lk_keep/garments/0?preview=1' }]
+        },
+        {
+          look_id: 'lk_del',
+          image_url: '/api/profile/looks/lk_del/image',
+          garments: [{ id: 'saved-lk_del-0', category: 'outerwear', preview_url: '/api/profile/looks/lk_del/garments/0?preview=1' }]
+        }
+      ]
+    },
+    deliveries: []
+  };
+  const mockBridge = {
+    state: () => bridgeState,
+    subscribe(fn) { bridgeListener = fn; fn(bridgeState); return () => {}; },
+    canStartLook: () => true
+  };
+
+  const { ui, sandbox, mockDocument, revokedUrls } = await bootWardrobeUI({
+    bridge: mockBridge,
+    fetchImpl: async (url) => {
+      const s = String(url);
+      if (s.includes('/lk_del/garments/0')) {
+        await new Promise((r) => { releaseWearFetch = r; });
+      }
+      if (s.endsWith('/live-reference')) {
+        liveRefMetaCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            look_id: 'lk_enc',
+            width: 1024,
+            height: 1024,
+            items: [
+              { order: 0, category: 'outerwear' },
+              { order: 1, category: 'top' },
+              { order: 2, category: 'bottom' }
+            ]
+          })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+      };
+    }
+  });
+
+  // Confirm we start on the Looks screen
+  assert.equal(ui.state().stepId, 'looks');
+
+  // 1) Start Wear on lk_del, then delete lk_del from the SAME profile while lk_keep remains
+  const pendingWear = ui.wearFromRack({ id: 'saved-lk_del-0', title: 'Saved Outerwear', isUserUpload: true });
+  await new Promise((r) => setTimeout(r, 10));
+  bridgeState = {
+    ...bridgeState,
+    profile: {
+      profile_id: 'prof_same',
+      looks: [bridgeState.profile.looks[0]]
+    }
+  };
+  bridgeListener(bridgeState);
+
+  // Immediately after deleting lk_del, Wear locks are released so wearing lk_keep does NOT return busy!
+  const immediateKeepWear = await ui.wearFromRack({ id: 'saved-lk_keep-0', title: 'Saved Top', isUserUpload: true });
+  assert.equal(immediateKeepWear.ok, true, 'deleting another look must immediately release stale Wear locks');
+
+  if (releaseWearFetch) releaseWearFetch();
+  const deletedRes = await pendingWear;
+  assert.equal(deletedRes.ok, false, 'deleted look garment Wear must cancel');
+  assert.equal(deletedRes.code, 'cancelled');
+  assert.equal(ui.getRackSyncState().items.some((it) => it.id === 'saved-lk_del-0' || it.savedGarmentId === 'saved-lk_del-0'), false);
+
+  // 2) Delete look mid-canvas-encoding -> revokes all 3 orphaned slices and re-adding refetches fresh!
+  sandbox.Image = class FakeImg {
+    set src(v) {
+      this._src = v;
+      this.naturalWidth = 1024;
+      this.naturalHeight = 1024;
+      queueMicrotask(() => this.onload && this.onload());
+    }
+  };
+  const origCreateEl = mockDocument.createElement.bind(mockDocument);
+  let holdCanvasEncode = true;
+  const pendingEncodeCbs = [];
+  mockDocument.createElement = (tag) => {
+    if (tag === 'canvas') {
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ fillStyle: '', fillRect() {}, drawImage() {} }),
+        toBlob: (cb) => {
+          const blob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+          if (holdCanvasEncode) pendingEncodeCbs.push(() => cb(blob));
+          else cb(blob);
+        },
+        toDataURL: () => 'data:image/png;base64,iVBORw0KGgo='
+      };
+    }
+    return origCreateEl(tag);
+  };
+
+  bridgeState = {
+    ...bridgeState,
+    profile: {
+      profile_id: 'prof_same',
+      looks: [{ look_id: 'lk_enc', image_url: '/api/profile/looks/lk_enc/image' }]
+    }
+  };
+  bridgeListener(bridgeState);
+  const prepPromise = ui.prepareRackSyncState();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(pendingEncodeCbs.length, 3);
+
+  // Delete lk_enc while canvas encoding is in progress -> transitions off empty looks screen without throwing!
+  const revokedBefore = revokedUrls.length;
+  bridgeState = { ...bridgeState, profile: { profile_id: 'prof_same', looks: [] } };
+  bridgeListener(bridgeState);
+  assert.notEqual(ui.state().stepId, 'looks', 'removing last saved look must leave looks screen cleanly without crashing');
+
+  // Finish stale canvas encoding -> all 3 orphaned slice URLs revoked!
+  while (pendingEncodeCbs.length) pendingEncodeCbs.shift()();
+  await prepPromise;
+  assert.ok(revokedUrls.length >= revokedBefore + 3, 'all 3 orphaned slice URLs must be revoked');
+
+  // Re-add lk_enc -> must fetch fresh instead of reusing evicted cache
+  holdCanvasEncode = false;
+  bridgeState = {
+    ...bridgeState,
+    profile: {
+      profile_id: 'prof_same',
+      looks: [{ look_id: 'lk_enc', image_url: '/api/profile/looks/lk_enc/image' }]
+    }
+  };
+  bridgeListener(bridgeState);
+  const reAdded = await ui.prepareRackSyncState();
+  assert.equal(liveRefMetaCalls, 2, 're-adding a removed look must refetch fresh');
+  assert.ok(reAdded.items.some((it) => it.id === 'saved-lk_enc-0'));
+});
+
+test('open rack refreshes on profile switch and Tier0->Tier1 mid-encode switch recovers saved garments', async () => {
+  const env = await bootRackShell({ syncState: { hasUserModel: true, items: [{ id: 'saved-a-0', title: 'A Coat', previewUrl: 'data:image/png;base64,iVBORw0KGgo=' }] } });
+  const rack = env.window.wardrobeRack;
+  let currentSync = { hasUserModel: true, items: [{ id: 'saved-a-0', title: 'A Coat', previewUrl: 'data:image/png;base64,iVBORw0KGgo=' }] };
+  env.window.ui.getRackSyncState = () => currentSync;
+
+  let prepCalls = 0;
+  env.window.ui.prepareRackSyncState = ({ signal } = {}) => {
+    prepCalls += 1;
+    const myCall = prepCalls;
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        if (signal && signal.aborted) {
+          resolve({ hasUserModel: true, items: [] });
+          return;
+        }
+        if (myCall === 2) {
+          currentSync = { hasUserModel: true, items: [{ id: 'saved-b-0', title: 'B Dress', previewUrl: 'data:image/png;base64,iVBORw0KGgo=' }] };
+        }
+        resolve(currentSync);
+      }, 15);
+    });
+  };
+
+  rack.open('tier0');
+  const tok0 = rack.activeNavToken();
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:ready', tier: 'tier0', token: tok0 }
+  });
+
+  // Switch Tier0 -> Tier1 while Tier0's prepareRackSyncState is mid-flight (aborts Tier0 signal)
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:switch', tier: 'tier1', selectedId: 'saved-a-0', token: tok0 }
+  });
+  const tok1 = rack.activeNavToken();
+  env.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: env.frame.contentWindow,
+    data: { type: 'wardrobe:rack:ready', tier: 'tier1', token: tok1 }
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  const inits = () => env.frame.contentWindow.posted.map((e) => e.data).filter((m) => m.type === 'wardrobe:rack:init');
+  assert.equal(inits().pop().userItems[0].id, 'saved-b-0', 'Tier 1 must start a fresh non-aborted preparation and deliver saved garments');
+
+  // Switch profile while rack is open -> syncFromUI pushes empty profile B immediately to iframe
+  currentSync = { hasUserModel: false, items: [] };
+  rack.syncFromUI({ profileChanged: true });
+  assert.deepEqual(inits().pop().userItems, [], 'open rack must immediately drop obsolete profile A garments');
+});
+
+test('integrated shell + UI: deleting a look mid-Wear aborts shell signal, clears shell lock, and allows immediate replacement Wear', async () => {
+  let bridgeListener = null;
+  let releaseDeletedFetch = null;
+  let capturedDeletedSignal = null;
+  let bridgeState = {
+    availability: 'ready',
+    available: true,
+    ready: true,
+    activeKind: 'look',
+    phase: 'idle',
+    run: null,
+    result: null,
+    savedLook: null,
+    profile: {
+      profile_id: 'prof_int',
+      looks: [
+        {
+          look_id: 'lk_a',
+          image_url: '/api/profile/looks/lk_a/image',
+          garments: [{ id: 'saved-lk_a-0', category: 'outerwear', preview_url: '/api/profile/looks/lk_a/garments/0?preview=1' }]
+        },
+        {
+          look_id: 'lk_b',
+          image_url: '/api/profile/looks/lk_b/image',
+          garments: [{ id: 'saved-lk_b-0', category: 'top', preview_url: '/api/profile/looks/lk_b/garments/0?preview=1' }]
+        }
+      ]
+    },
+    deliveries: []
+  };
+  const mockBridge = {
+    state: () => bridgeState,
+    subscribe(fn) { bridgeListener = fn; fn(bridgeState); return () => {}; },
+    canStartLook: () => true
+  };
+
+  const uiEnv = await bootWardrobeUI({
+    bridge: mockBridge,
+    fetchImpl: async (url, init) => {
+      const s = String(url);
+      if (s.includes('/lk_a/garments/0')) {
+        capturedDeletedSignal = init && init.signal ? init.signal : null;
+        await new Promise((r) => { releaseDeletedFetch = r; });
+      }
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+      };
+    }
+  });
+
+  // Wire REAL UI controller to REAL rack-shell!
+  const shellEnv = await bootRackShell({ journeyState: { leg: 0, station: false } });
+  shellEnv.window.ui = uiEnv.ui;
+  uiEnv.sandbox.wardrobeRack = shellEnv.window.wardrobeRack;
+
+  const rack = shellEnv.window.wardrobeRack;
+  rack.open('tier0');
+  const tok = rack.activeNavToken();
+  shellEnv.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: shellEnv.frame.contentWindow,
+    data: { type: 'wardrobe:rack:ready', tier: 'tier0', token: tok }
+  });
+
+  // 1) Start Wear on lk_a via shell message -> fetch pauses mid-flight
+  shellEnv.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: shellEnv.frame.contentWindow,
+    data: {
+      type: 'wardrobe:rack:wear',
+      token: tok,
+      garment: { id: 'saved-lk_a-0', title: 'Saved Outerwear', isUserUpload: true }
+    }
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.ok(capturedDeletedSignal, 'shell AbortController signal must reach fetch');
+  assert.equal(capturedDeletedSignal.aborted, false);
+
+  // 2) Delete lk_a from profile while fetch is still pending -> aborts signal + releases shell lock + notifies child!
+  bridgeState = {
+    ...bridgeState,
+    profile: { profile_id: 'prof_int', looks: [bridgeState.profile.looks[1]] }
+  };
+  bridgeListener(bridgeState);
+  assert.equal(capturedDeletedSignal.aborted, true, 'deleting originating look must abort shell AbortController immediately');
+  const cancelMsg = shellEnv.frame.contentWindow.posted
+    .map((e) => e.data)
+    .find((m) => m.type === 'wardrobe:rack:wear-result' && m.code === 'cancelled');
+  assert.ok(cancelMsg, 'shell must reset child wearPending with silent cancelled result');
+
+  // 3) BEFORE resolving the deleted fetch, immediately Wear lk_b through the shell -> MUST SUCCEED (not blocked by stale shell lock)!
+  shellEnv.sendMessage({
+    origin: 'https://site.madeforthisjob.com',
+    source: shellEnv.frame.contentWindow,
+    data: {
+      type: 'wardrobe:rack:wear',
+      token: tok,
+      garment: { id: 'saved-lk_b-0', title: 'Saved Top', isUserUpload: true }
+    }
+  });
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(rack.isOpen(), false, 'replacement Wear must succeed and close rack immediately');
+  assert.equal(uiEnv.ui.getRackSyncState().items.some((it) => it.savedGarmentId === 'saved-lk_b-0'), true);
+
+  // 4) Now resolve the stale deleted fetch -> must be completely ignored (no error toast, no stale mutation)
+  if (releaseDeletedFetch) releaseDeletedFetch();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(uiEnv.ui.getRackSyncState().items.some((it) => it.savedGarmentId === 'saved-lk_a-0'), false);
+  const errorMsgs = shellEnv.frame.contentWindow.posted
+    .map((e) => e.data)
+    .filter((m) => m.type === 'wardrobe:rack:wear-result' && m.code !== 'cancelled');
+  assert.equal(errorMsgs.length, 0, 'stale deleted fetch settling must not emit a stale error toast');
 });

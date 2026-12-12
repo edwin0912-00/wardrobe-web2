@@ -8,7 +8,7 @@
 (function (global) {
   'use strict';
 
-  var RACK_VERSION = '20261212-mvp2';
+  var RACK_VERSION = '20261212-mvp3';
   var HANDSHAKE_TIMEOUT_MS = 3500;
   var TIER_URLS = {
     tier0: 'rack/tier0.html?v=' + RACK_VERSION,
@@ -60,20 +60,45 @@
     var activeTier = 'tier0';
     var selectedId = null;
     var muted = false;
+    var materialOverrides = Object.create(null);
     var lastTriggerEl = null;
     var navSeq = 0;
     var activeNavToken = '';
     var wearInFlight = false;
+    var wearOpSeq = 0;
+    var activeWearOpId = 0;
+    var activeWearGarmentId = null;
     var activeWearAbort = null;
+    var activePrepAbort = null;
     var handshakeReady = false;
     var handshakeTimer = null;
 
-    function abortActiveWear() {
+    function abortActiveWear(notifyChild) {
+      var hadWear = wearInFlight || !!activeWearAbort;
       if (activeWearAbort) {
         try { activeWearAbort.abort(); } catch (ignore) {}
         activeWearAbort = null;
       }
+      activeWearOpId = 0;
+      activeWearGarmentId = null;
       wearInFlight = false;
+      if (notifyChild && hadWear && isOpen && handshakeReady) {
+        postToFrame({
+          type: 'wardrobe:rack:wear-result',
+          token: activeNavToken,
+          ok: false,
+          code: 'cancelled',
+          message: ''
+        });
+      }
+    }
+
+    function abortAllAsync() {
+      abortActiveWear(false);
+      if (activePrepAbort) {
+        try { activePrepAbort.abort(); } catch (ignore) {}
+        activePrepAbort = null;
+      }
     }
     var inertRecords = [];
 
@@ -164,8 +189,8 @@
       }
     }
 
-    function postInitToFrame() {
-      var sync = readRackSyncState();
+    function postInitToFrame(syncOverride) {
+      var sync = syncOverride || readRackSyncState();
       postToFrame({
         type: 'wardrobe:rack:init',
         token: activeNavToken,
@@ -173,7 +198,34 @@
         muted: muted,
         reducedMotion: isReducedMotion(),
         hasUserModel: sync.hasUserModel,
-        userItems: sync.userItems
+        userItems: sync.userItems,
+        materialOverrides: Object.assign({}, materialOverrides)
+      });
+    }
+
+    function hydrateSavedProfileRackAsync(expectedToken) {
+      if (!global.ui || typeof global.ui.prepareRackSyncState !== 'function') return;
+      var beforeSig = JSON.stringify(readRackSyncState().userItems.map(function (it) { return it && it.id; }));
+      if (activePrepAbort) {
+        try { activePrepAbort.abort(); } catch (ignore) {}
+      }
+      activePrepAbort = typeof AbortController === 'function' ? new AbortController() : null;
+      var prepAbort = activePrepAbort;
+      Promise.resolve(global.ui.prepareRackSyncState({
+        signal: prepAbort ? prepAbort.signal : undefined
+      })).then(function (nextSync) {
+        if (activePrepAbort === prepAbort) activePrepAbort = null;
+        if (!isOpen || activeNavToken !== expectedToken) return;
+        var itemsList = nextSync && Array.isArray(nextSync.items) ? nextSync.items : [];
+        var afterSig = JSON.stringify(itemsList.map(function (it) { return it && it.id; }));
+        if (afterSig !== beforeSig) {
+          postInitToFrame({
+            hasUserModel: !!(nextSync && nextSync.hasUserModel),
+            userItems: itemsList
+          });
+        }
+      }, function () {
+        if (activePrepAbort === prepAbort) activePrepAbort = null;
       });
     }
 
@@ -186,6 +238,12 @@
       }
       if (typeof msg.muted === 'boolean') {
         muted = msg.muted;
+      }
+      if (typeof msg.material === 'string' && msg.material.trim() && selectedId) {
+        var matKey = msg.material.trim().toLowerCase();
+        if (matKey === 'wool' || matKey === 'silk' || matKey === 'cotton' || matKey === 'leather' || matKey === 'cashmere') {
+          materialOverrides[selectedId] = matKey;
+        }
       }
     }
 
@@ -201,7 +259,7 @@
 
     function loadTier(tier) {
       var targetTier = tier === 'tier1' ? 'tier1' : 'tier0';
-      abortActiveWear();
+      abortAllAsync();
       activeTier = targetTier;
       activeNavToken = nextNavToken();
       handshakeReady = false;
@@ -243,7 +301,7 @@
       if (!isOpen) return;
       isOpen = false;
       clearHandshakeTimer();
-      abortActiveWear();
+      abortAllAsync();
       activeNavToken = '';
       handshakeReady = false;
       setFallbackVisible(false);
@@ -327,6 +385,7 @@
         setFallbackVisible(false);
         layer.setAttribute('data-rack-ready', '1');
         postInitToFrame();
+        hydrateSavedProfileRackAsync(activeNavToken);
       } else if (msg.type === 'wardrobe:rack:state') {
         rememberStateFromMessage(msg);
       } else if (msg.type === 'wardrobe:rack:switch') {
@@ -338,16 +397,20 @@
       } else if (msg.type === 'wardrobe:rack:wear' && msg.garment) {
         if (wearInFlight) return;
         wearInFlight = true;
-        if (typeof msg.garment.id === 'string' && msg.garment.id.trim()) {
-          selectedId = msg.garment.id.trim();
+        var myWearOpId = ++wearOpSeq;
+        activeWearOpId = myWearOpId;
+        activeWearGarmentId = typeof msg.garment.id === 'string' && msg.garment.id.trim() ? msg.garment.id.trim() : null;
+        if (activeWearGarmentId) {
+          selectedId = activeWearGarmentId;
         }
         rememberStateFromMessage(msg);
         var tokenAtWear = activeNavToken;
-        activeWearAbort = typeof AbortController === 'function' ? new AbortController() : null;
+        var myWearAbort = typeof AbortController === 'function' ? new AbortController() : null;
+        activeWearAbort = myWearAbort;
         var wearOptions = {
-          signal: activeWearAbort ? activeWearAbort.signal : undefined,
+          signal: myWearAbort ? myWearAbort.signal : undefined,
           isCancelled: function () {
-            return !isOpen || tokenAtWear !== activeNavToken;
+            return !isOpen || tokenAtWear !== activeNavToken || activeWearOpId !== myWearOpId;
           }
         };
         var wearPromise =
@@ -357,8 +420,10 @@
 
         wearPromise.then(
           function (res) {
-            if (tokenAtWear !== activeNavToken || !isOpen) return;
-            activeWearAbort = null;
+            if (tokenAtWear !== activeNavToken || !isOpen || activeWearOpId !== myWearOpId) return;
+            if (activeWearAbort === myWearAbort) activeWearAbort = null;
+            activeWearOpId = 0;
+            activeWearGarmentId = null;
             var ok = res === true || !!(res && res.ok === true);
             if (ok) {
               wearInFlight = false;
@@ -384,8 +449,10 @@
             }
           },
           function (err) {
-            if (tokenAtWear !== activeNavToken || !isOpen) return;
-            activeWearAbort = null;
+            if (tokenAtWear !== activeNavToken || !isOpen || activeWearOpId !== myWearOpId) return;
+            if (activeWearAbort === myWearAbort) activeWearAbort = null;
+            activeWearOpId = 0;
+            activeWearGarmentId = null;
             wearInFlight = false;
             postToFrame({
               type: 'wardrobe:rack:wear-result',
@@ -403,11 +470,31 @@
       if (ev.key === 'Escape' && isOpen) close();
     });
 
+    function syncFromUI(opts) {
+      if (!isOpen) return;
+      var cancelledWear = !!(opts && (opts.profileChanged || opts.cancelledActiveWear));
+      if (cancelledWear) {
+        abortActiveWear(true);
+      }
+      if (opts && opts.profileChanged) {
+        materialOverrides = Object.create(null);
+        selectedId = null;
+        if (activePrepAbort) {
+          try { activePrepAbort.abort(); } catch (ignore) {}
+          activePrepAbort = null;
+        }
+      }
+      if (!handshakeReady) return;
+      postInitToFrame();
+      hydrateSavedProfileRackAsync(activeNavToken);
+    }
+
     global.wardrobeRack = {
       version: RACK_VERSION,
       open: open,
       close: close,
       switchTier: switchTier,
+      syncFromUI: syncFromUI,
       isOpen: function () { return isOpen; },
       activeTier: function () { return activeTier; },
       activeNavToken: function () { return activeNavToken; },
