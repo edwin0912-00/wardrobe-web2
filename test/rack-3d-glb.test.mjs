@@ -11,6 +11,7 @@ import {
   inferGarmentProfile,
   isSafeGarmentUrl,
   isSafeGlbUrl,
+  isSafeGlbNestedUri,
   normalizeCategory,
   normalizeUserGarments,
   pieceOrigin
@@ -221,9 +222,13 @@ test('same-origin Three.js GLTFLoader vendor modules exist and tier1 wires real 
   assert.doesNotMatch(tier1, /https?:\/\/(?:cdn|unpkg|jsdelivr|esm\.sh)/i);
   assert.doesNotMatch(tier0, /https?:\/\/(?:cdn|unpkg|jsdelivr|esm\.sh)/i);
 
-  // Real GLTFLoader, Box3 normalization, shelf/plinth mounting, and read-only __RACK_3D_STATE__
+  // Real GLTFLoader, LoadingManager nested URI guard, empty-GLB rejection, Box3 normalization, matte GLB PBR, and __RACK_3D_STATE__
   assert.match(tier1, /"three\/addons\/":\s*"\.\/vendor\/jsm\/"/);
   assert.match(tier1, /import\s*\{\s*GLTFLoader\s*\}\s*from\s*'three\/addons\/loaders\/GLTFLoader\.js'/);
+  assert.match(tier1, /new\s+THREE\.LoadingManager\(\)/);
+  assert.match(tier1, /setURLModifier\(/);
+  assert.match(tier1, /isSafeGlbNestedUri\(/);
+  assert.match(tier1, /if\s*\(\s*triangles\s*<=\s*0\s*\|\|\s*!hasValidBounds\s*\)/);
   assert.match(tier1, /loader:\s*defaultGlbLoader/);
   assert.doesNotMatch(tier1, /loader:\s*null/);
   assert.match(tier1, /window,\s*'__RACK_3D_STATE__'/);
@@ -231,9 +236,76 @@ test('same-origin Three.js GLTFLoader vendor modules exist and tier1 wires real 
   assert.match(tier1, /PLINTH_TOP_Y/);
   assert.match(tier1, /disposePlaceholderResources/);
 
-  // tier0 physical scale fix for headwear/accessories (no coat hanger on non-hanger categories)
+  // tier0 physical scale fix + architectural upper display shelf beneath headwear/accessories
   assert.match(tier0, /STAGE_UNITS_PER_METER/);
+  assert.match(tier0, /id="upperShelf"/);
+  assert.match(tier0, /SHELF_TOP_V/);
   assert.match(tier0, /if\s*\(\s*isHanger\s*\)\s*\{\s*drawWalnutHanger/);
+});
+
+test('all 6 studio items have unique, existing, identity-matched Wear demoUrl JPEGs compatible with ui.js', async () => {
+  const seenDemoUrls = new Set();
+  const uiDemoRe = /^(?:\.\.\/|\/b\/)?(demo\/[A-Za-z0-9._/-]+(?:\?[A-Za-z0-9._=&-]+)?)$/;
+
+  for (const g of STUDIO_GARMENTS) {
+    assert.equal(typeof g.demoUrl, 'string', `${g.id} must have a demoUrl`);
+    assert.equal(isSafeGarmentUrl(g.demoUrl), true, `${g.id} demoUrl must pass isSafeGarmentUrl`);
+    assert.match(g.demoUrl, uiDemoRe, `${g.id} demoUrl must pass ui.js normalizeRackDemoUrl`);
+    assert.equal(seenDemoUrls.has(g.demoUrl), false, `duplicate studio demoUrl ${g.demoUrl} on ${g.id}`);
+    seenDemoUrls.add(g.demoUrl);
+    assert.equal(
+      g.demoUrl,
+      `../demo/garment-${g.id}.jpg`,
+      `${g.id} demoUrl must match its own garment identity (got ${g.demoUrl})`
+    );
+
+    const diskPath = new URL(`../b/demo/garment-${g.id}.jpg`, import.meta.url);
+    const buf = await readFile(diskPath);
+    assert.ok(buf.length > 5000, `${g.id} Wear JPEG must be a non-trivial image file`);
+    assert.equal(buf[0], 0xff, `${g.id} Wear image must start with JPEG SOI marker`);
+    assert.equal(buf[1], 0xd8, `${g.id} Wear image must start with JPEG SOI marker`);
+  }
+  assert.equal(seenDemoUrls.size, 6);
+});
+
+test('isSafeGlbNestedUri allows internal same-origin blobs and safe asset companions while blocking external origins, traversal, and SVG/HTML/JS', () => {
+  const origin = 'https://site.madeforthisjob.com';
+  const allowed = [
+    `blob:${origin}/1111-2222-3333`,
+    './assets/demo-navy-longsleeve.glb',
+    './assets/demo-palm-cap.glb',
+    '/b/rack/assets/demo-palm-cap.glb',
+    `${origin}/b/rack/assets/demo-palm-cap.glb`,
+    `${origin}/b/rack/assets/tex.webp`,
+    './assets/buffer.bin',
+    '/api/profile/garments/g_1/model.glb',
+    '/api/runs/run_1/garments/0/model.glb'
+  ];
+  for (const u of allowed) {
+    assert.equal(isSafeGlbNestedUri(u, origin), true, `expected allow nested URI: ${u}`);
+  }
+
+  const blocked = [
+    '',
+    'https://evil.com/tex.png',
+    'http://evil.com/buf.bin',
+    '//evil.com/tex.webp',
+    'blob:https://evil.com/1111-2222',
+    'blob:null/1111-2222',
+    '../secret.bin',
+    'assets/../secret.png',
+    'assets/%2e%2e/secret.png',
+    `${origin}/b/rack/assets/%2e%2e/secret.png`,
+    'assets/evil.svg',
+    `${origin}/b/rack/assets/evil.svg`,
+    'assets/evil.html',
+    'assets/evil.js',
+    'javascript:alert(1)',
+    'data:image/svg+xml;base64,PHN2Zz4='
+  ];
+  for (const u of blocked) {
+    assert.equal(isSafeGlbNestedUri(u, origin), false, `expected block nested URI: ${u}`);
+  }
 });
 
 test('zero Cyrillic characters anywhere in b/rack/*.{js,html,css} and editorial English labels active', async () => {

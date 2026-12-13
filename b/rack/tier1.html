@@ -873,6 +873,7 @@
       getMountTypeForCategory,
       getPhysicalDimensionsForCategory,
       isSafeGlbUrl,
+      isSafeGlbNestedUri,
       resolveRackGarments,
       pieceOrigin
     } from './garment-catalog.js';
@@ -3062,7 +3063,14 @@
       // =======================================================================
       // 7. REAL SAME-ORIGIN GLTFLOADER PIPELINE + CATEGORY BOX3 NORMALIZATION
       // =======================================================================
-      const gltfLoader = new GLTFLoader();
+      const gltfLoadingManager = new THREE.LoadingManager();
+      gltfLoadingManager.setURLModifier((url) => {
+        if (!isSafeGlbNestedUri(url, window.location.origin)) {
+          throw new Error(`Blocked unsafe GLB nested URI: ${url}`);
+        }
+        return url;
+      });
+      const gltfLoader = new GLTFLoader(gltfLoadingManager);
 
       function countTriangles(rootObj) {
         let tris = 0;
@@ -3075,7 +3083,12 @@
       }
 
       function enhanceGlbMaterials(rootObject3D, materialKey = 'wool') {
-        const m = MATERIAL_SPECS[normalizeMaterialKey(materialKey)] || MATERIAL_SPECS.wool;
+        const key = normalizeMaterialKey(materialKey);
+        const m = MATERIAL_SPECS[key] || MATERIAL_SPECS.wool;
+        const isMatteFabric = key === 'cotton' || key === 'wool' || key === 'cashmere';
+        const glbRoughness = isMatteFabric ? Math.max(0.88, m.roughness) : Math.max(0.42, m.roughness);
+        const glbEnvIntensity = isMatteFabric ? 0.42 : 0.65;
+        const glbSheen = isMatteFabric ? m.sheen * 0.25 : m.sheen * 0.60;
         rootObject3D.traverse((node) => {
           if (!node.isMesh) return;
           node.castShadow = true;
@@ -3091,14 +3104,14 @@
             emissive: srcMat && srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
             emissiveMap: srcMat ? srcMat.emissiveMap || null : null,
             vertexColors: Boolean(srcMat && srcMat.vertexColors),
-            roughness: Math.max(0.35, m.roughness),
-            metalness: srcMat && srcMat.metalnessMap ? srcMat.metalness : m.metalness,
-            sheen: m.sheen,
+            roughness: glbRoughness,
+            metalness: srcMat && srcMat.metalnessMap ? srcMat.metalness : (isMatteFabric ? 0.0 : m.metalness),
+            sheen: glbSheen,
             sheenColor: new THREE.Color(m.sheenColor),
-            sheenRoughness: m.sheenRoughness,
-            clearcoat: m.clearcoat,
+            sheenRoughness: Math.max(0.75, m.sheenRoughness),
+            clearcoat: isMatteFabric ? 0.0 : m.clearcoat * 0.75,
             clearcoatRoughness: m.clearcoatRoughness,
-            envMapIntensity: 0.92,
+            envMapIntensity: glbEnvIntensity,
             side: THREE.DoubleSide,
           });
           if (srcMat && srcMat !== phys) srcMat.dispose?.();
@@ -3122,6 +3135,7 @@
 
       window.__RACK_GLB__ = {
         loader: defaultGlbLoader,
+        loadingManager: gltfLoadingManager,
         registerGlbGarmentLoader(loaderFn) {
           if (typeof loaderFn !== 'function') return false;
           this.loader = loaderFn;
@@ -3153,6 +3167,24 @@
             return false;
           }
 
+          // Reject empty or degenerate GLB geometry before hiding/replacing the 2D/cloth fallback
+          const triangles = countTriangles(rawScene);
+          rawScene.updateMatrixWorld(true);
+          const rawBox = new THREE.Box3().setFromObject(rawScene);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+          const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z);
+          const hasValidBounds =
+            !rawBox.isEmpty() &&
+            Number.isFinite(rawSize.x) &&
+            Number.isFinite(rawSize.y) &&
+            Number.isFinite(rawSize.z) &&
+            maxDim > 1e-4;
+          if (triangles <= 0 || !hasValidBounds) {
+            disposeObject3D(rawScene);
+            return false;
+          }
+
           if (g.glbRoot) {
             g.hangerGroup.remove(g.glbRoot);
             disposeObject3D(g.glbRoot);
@@ -3165,10 +3197,6 @@
           const container = new THREE.Group();
           container.add(rawScene);
           rawScene.updateMatrixWorld(true);
-
-          const rawBox = new THREE.Box3().setFromObject(rawScene);
-          const rawSize = new THREE.Vector3();
-          rawBox.getSize(rawSize);
 
           const dims = getPhysicalDimensionsForCategory(g.spec.category);
           const safeY = Math.max(1e-4, rawSize.y);
@@ -3214,7 +3242,6 @@
             if (o.isMesh) o.userData.garmentIndex = g.index;
           });
 
-          const triangles = countTriangles(container);
           g.glbRoot = container;
           g.glbMeta = {
             triangles,

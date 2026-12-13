@@ -174,7 +174,7 @@ export const STUDIO_GARMENTS = Object.freeze([
     mountType: 'hanger',
     swatch: '#1f2839',
     cutoutUrl: './assets/studio-navy-longsleeve.png',
-    demoUrl: '../demo/garment-overshirt.jpg',
+    demoUrl: '../demo/garment-navy-longsleeve.jpg',
     glbUrl: './assets/demo-navy-longsleeve.glb',
     railNormX: 0.435,
     widthRatio: 0.098,
@@ -265,7 +265,7 @@ export const STUDIO_GARMENTS = Object.freeze([
     mountType: 'shelf',
     swatch: '#3a3e42',
     cutoutUrl: './assets/studio-palm-cap.png',
-    demoUrl: '../demo/garment-knit.jpg',
+    demoUrl: '../demo/garment-palm-cap.jpg',
     glbUrl: './assets/demo-palm-cap.glb',
     railNormX: 0.672,
     widthRatio: 0.056,
@@ -337,6 +337,43 @@ export function isSafeGlbUrl(url) {
   if (url.includes('..')) return false;
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return false;
   return WHITELISTED_GLB_REL_RE.test(url) || WHITELISTED_GLB_ABS_RE.test(url);
+}
+
+const WHITELISTED_GLB_NESTED_ASSET_RE =
+  /^(?:(?:\.\/)?assets\/|\/b\/rack\/assets\/)[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif|bin)(?:\?[A-Za-z0-9._=&-]+)?$/i;
+
+export function isSafeGlbNestedUri(url, currentOrigin = null) {
+  if (typeof url !== 'string' || !url.length) return false;
+  if (FORBIDDEN_CHARS_RE.test(url)) return false;
+
+  const resolvedOrigin =
+    typeof currentOrigin === 'string' && /^https?:\/\//i.test(currentOrigin)
+      ? currentOrigin
+      : (typeof globalThis !== 'undefined' &&
+         globalThis.location &&
+         typeof globalThis.location.origin === 'string' &&
+         /^https?:\/\//i.test(globalThis.location.origin)
+           ? globalThis.location.origin
+           : null);
+
+  // Allow internal blob: URLs created by GLTFLoader for embedded GLB buffers/textures (same-origin only)
+  if (/^blob:/i.test(url)) {
+    const match = SAFE_BLOB_RE.exec(url);
+    if (!match) return false;
+    if (resolvedOrigin && match[1] !== resolvedOrigin) return false;
+    return true;
+  }
+
+  let pathCandidate = url;
+  if (/^https?:\/\//i.test(url)) {
+    if (!resolvedOrigin || !url.startsWith(`${resolvedOrigin}/`)) return false;
+    pathCandidate = url.slice(resolvedOrigin.length);
+  }
+
+  if (pathCandidate.includes('..')) return false;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(pathCandidate)) return false;
+  if (isSafeGlbUrl(pathCandidate)) return true;
+  return WHITELISTED_GLB_NESTED_ASSET_RE.test(pathCandidate);
 }
 
 export function planLiveReferenceCells(count, width = 1024, height = 1024) {
