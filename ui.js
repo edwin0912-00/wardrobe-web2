@@ -3135,7 +3135,9 @@
         VIDEO_INPUT_MEDIA_IP_CHECK_PENDING: 'Uploaded media is still being verified. Please try again in a few seconds.',
         VIDEO_AUTOMATIC_RETRY_IN_PROGRESS: 'An automatic retry for this video is already finishing. No new generation was started.',
         VIDEO_PROVIDER_JOB_NOT_FOUND: 'This video job is no longer available. You can start a new attempt.',
-        VIDEO_REFERENCE_QA_FAILED: 'The video did not pass hero-replacement quality checks. You can start a new attempt.'
+        VIDEO_REFERENCE_QA_FAILED: 'The video did not pass hero-replacement quality checks. You can start a new attempt.',
+        NO_RUN: 'No active look to retry yet. Please tap Create look to start again.',
+        RETRY_UNAVAILABLE: 'Could not retry the previous attempt. Please start a fresh look.'
       };
       return known[code] || 'Could not complete this action. Please try again.';
     }
@@ -3901,21 +3903,36 @@
         return;
       }
       if (t.closest('[data-retry-action]')) {
+        var retryKind = actionError ? actionError.kind : (lookReview ? 'look' : 'look');
         var inputRejected = inputReplacementError(actionError);
+        var bState = bridge && typeof bridge.state === 'function' ? bridge.state() : bridgeState;
+        var hasRetryableServerJob = !!(bState && (
+          (retryKind === 'look' && bState.run && bState.run.run_id) ||
+          (retryKind === 'bg' && bState.scene && bState.scene.scene_id) ||
+          (retryKind === 'shoot' && bState.shoot && bState.shoot.shoot_id) ||
+          (retryKind === 'fash' && bState.video && bState.video.clip_id)
+        ));
         if (bridge && bridgeReady() && (actionError || lookReview) && !inputRejected) {
-          lookReview = null;
-          bridge.retryActive().catch(function (error) {
-            actionError = actionFailurePresentation(actionError && actionError.kind || 'look', error);
+          if (hasRetryableServerJob) {
+            lookReview = null;
+            actionError = null;
+            bridge.retryActive().catch(function (error) {
+              actionError = actionFailurePresentation(retryKind || 'look', error);
+              render(); notifyGateChange();
+            });
             render(); notifyGateChange();
-          });
-          actionError = null;
-          render(); notifyGateChange();
-          return;
+            return;
+          }
+          if (retryKind === 'look' && hasMain() && hasItems()) {
+            lookReview = null;
+            actionError = null;
+            makeLook();
+            return;
+          }
         }
-        var retryKind = actionError ? actionError.kind : (lookReview ? 'look' : null);
         if (inputRejected && bridge && bridge.resetLook) bridge.resetLook();
         pickerKind = retryKind === 'shoot' || retryKind === 'fash' || retryKind === 'bg' ? retryKind : null;
-        if (retryKind === 'look') step = 1;
+        if (retryKind === 'look') step = hasMain() ? 1 : 0;
         awaitingAspect = null; actionError = null; lookReview = null; view = 'look';
         render(); notifyGateChange(); return;
       }

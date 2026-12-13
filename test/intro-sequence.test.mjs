@@ -104,3 +104,11 @@ test('tier0 and tier1 clamp pendulum swing to restrained luxury bounds and enabl
   assert.match(engine, /_wardrobePendingSeek/);
   assert.match(engine, /introSequence/);
 });
+
+test('ui.js guards retryActive against missing server run_id and re-submits makeLook instead of throwing NO_RUN', async () => {
+  const uiSrc = await readFile(new URL('../ui.js', import.meta.url), 'utf8');
+  assert.match(uiSrc, /var hasRetryableServerJob = !!\(bState &&/);
+  assert.match(uiSrc, /retryKind === 'look' && bState\.run && bState\.run\.run_id/);
+  assert.match(uiSrc, /if \(retryKind === 'look' && hasMain\(\) && hasItems\(\)\) \{[\s\S]*?makeLook\(\);/);
+  assert.match(uiSrc, /NO_RUN:\s*'No active look to retry yet/);
+});
