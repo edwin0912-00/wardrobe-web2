@@ -1,12 +1,102 @@
 /* WARDROBE — 4D Rack Garment Catalog & User Sync Normalization (ESM)
- * Single source of truth for studio garments, material physics/PBR profiles,
- * hardened URL allowlisting, and rail distribution across Tier-0 & Tier-1.
+ * Single source of truth for studio garments, category-aware physical mounting,
+ * material physics/PBR profiles, hardened URL/GLB allowlisting, and rail
+ * distribution across Tier-0 & Tier-1.
  */
 
 export const RAIL_MIN_X = 0.435;
 export const RAIL_MAX_X = 0.672;
 export const MAX_USER_GARMENTS = 5;
 export const MAX_RACK_GARMENTS = 6;
+
+export const GARMENT_CATEGORIES = Object.freeze([
+  'top',
+  'outerwear',
+  'dress',
+  'bottom',
+  'headwear',
+  'accessory',
+  'footwear'
+]);
+
+export const CATEGORY_MOUNT_TYPE = Object.freeze({
+  top: 'hanger',
+  outerwear: 'hanger',
+  dress: 'hanger',
+  bottom: 'hanger',
+  headwear: 'shelf',
+  accessory: 'shelf',
+  footwear: 'plinth'
+});
+
+// Physical real-world target & cap dimensions (meters) per garment category.
+// Headwear & accessories stay compact (<= 0.28m / <= 0.34m) on the upper shelf;
+// footwear rests compactly on the floor plinth.
+export const CATEGORY_DIMENSIONS = Object.freeze({
+  top: Object.freeze({
+    targetHeight: 0.74,
+    minHeight: 0.68,
+    maxHeight: 0.90,
+    maxWidth: 0.62,
+    maxDepth: 0.34,
+    tier0HeightRatio: 0.365,
+    tier0WidthRatio: 0.098
+  }),
+  outerwear: Object.freeze({
+    targetHeight: 0.86,
+    minHeight: 0.68,
+    maxHeight: 0.92,
+    maxWidth: 0.64,
+    maxDepth: 0.36,
+    tier0HeightRatio: 0.430,
+    tier0WidthRatio: 0.102
+  }),
+  dress: Object.freeze({
+    targetHeight: 0.90,
+    minHeight: 0.72,
+    maxHeight: 0.92,
+    maxWidth: 0.58,
+    maxDepth: 0.34,
+    tier0HeightRatio: 0.515,
+    tier0WidthRatio: 0.072
+  }),
+  bottom: Object.freeze({
+    targetHeight: 0.84,
+    minHeight: 0.68,
+    maxHeight: 0.92,
+    maxWidth: 0.54,
+    maxDepth: 0.30,
+    tier0HeightRatio: 0.425,
+    tier0WidthRatio: 0.084
+  }),
+  headwear: Object.freeze({
+    targetHeight: 0.18,
+    minHeight: 0.15,
+    maxHeight: 0.24,
+    maxWidth: 0.28,
+    maxDepth: 0.34,
+    tier0HeightRatio: 0.125,
+    tier0WidthRatio: 0.056
+  }),
+  accessory: Object.freeze({
+    targetHeight: 0.28,
+    minHeight: 0.24,
+    maxHeight: 0.34,
+    maxWidth: 0.34,
+    maxDepth: 0.28,
+    tier0HeightRatio: 0.165,
+    tier0WidthRatio: 0.068
+  }),
+  footwear: Object.freeze({
+    targetHeight: 0.18,
+    minHeight: 0.14,
+    maxHeight: 0.22,
+    maxWidth: 0.32,
+    maxDepth: 0.34,
+    tier0HeightRatio: 0.120,
+    tier0WidthRatio: 0.068
+  })
+});
 
 const MATERIAL_DRAPE_LABEL = Object.freeze({
   wool: 'tailored wool drape',
@@ -76,14 +166,35 @@ export const MATERIAL_PROFILES = Object.freeze({
 
 export const STUDIO_GARMENTS = Object.freeze([
   Object.freeze({
+    id: 'navy-longsleeve',
+    title: 'Navy Pocket Long-Sleeve',
+    subtitle: 'Heavyweight cotton jersey · volumetric 3D',
+    material: 'cotton',
+    category: 'top',
+    mountType: 'hanger',
+    swatch: '#1f2839',
+    cutoutUrl: './assets/studio-navy-longsleeve.png',
+    demoUrl: '../demo/garment-navy-longsleeve.jpg',
+    glbUrl: './assets/demo-navy-longsleeve.glb',
+    railNormX: 0.435,
+    widthRatio: 0.098,
+    heightRatio: 0.365,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.cotton.physics,
+    pbr: MATERIAL_PROFILES.cotton.pbr
+  }),
+  Object.freeze({
     id: 'blazer',
-    title: 'Двобортне вовняне пальто',
+    title: 'Double-Breasted Wool Coat',
     subtitle: 'Taupe brushed wool · tailored drape',
     material: 'wool',
+    category: 'outerwear',
+    mountType: 'hanger',
     cutoutUrl: './assets/studio-blazer.png',
     demoUrl: '../demo/garment-blazer.jpg',
     glbUrl: null,
-    railNormX: 0.440,
+    railNormX: 0.482,
     widthRatio: 0.102,
     heightRatio: 0.430,
     isUserUpload: false,
@@ -93,13 +204,15 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'dress',
-    title: 'Чорна шовкова сукня',
+    title: 'Obsidian Silk Slip Dress',
     subtitle: 'Liquid bias-cut silk · soft sheen',
     material: 'silk',
+    category: 'dress',
+    mountType: 'hanger',
     cutoutUrl: './assets/studio-dress.png',
     demoUrl: '../demo/garment-dress.jpg',
     glbUrl: null,
-    railNormX: 0.502,
+    railNormX: 0.530,
     widthRatio: 0.072,
     heightRatio: 0.515,
     isUserUpload: false,
@@ -108,30 +221,16 @@ export const STUDIO_GARMENTS = Object.freeze([
     pbr: MATERIAL_PROFILES.silk.pbr
   }),
   Object.freeze({
-    id: 'overshirt',
-    title: 'Сорочка з попліну',
-    subtitle: 'Crisp organic cotton · clean fold',
-    material: 'cotton',
-    cutoutUrl: './assets/studio-overshirt.png',
-    demoUrl: '../demo/garment-overshirt.jpg',
-    glbUrl: null,
-    railNormX: 0.558,
-    widthRatio: 0.098,
-    heightRatio: 0.365,
-    isUserUpload: false,
-    needsMatting: false,
-    physics: MATERIAL_PROFILES.cotton.physics,
-    pbr: MATERIAL_PROFILES.cotton.pbr
-  }),
-  Object.freeze({
     id: 'jacket',
-    title: 'Шкіряна куртка',
+    title: 'Espresso Leather Jacket',
     subtitle: 'Full-grain matte leather · structured',
     material: 'leather',
+    category: 'outerwear',
+    mountType: 'hanger',
     cutoutUrl: './assets/studio-jacket.png',
     demoUrl: '../demo/garment-jacket.jpg',
     glbUrl: null,
-    railNormX: 0.614,
+    railNormX: 0.577,
     widthRatio: 0.098,
     heightRatio: 0.340,
     isUserUpload: false,
@@ -141,19 +240,40 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'knit',
-    title: 'Кашеміровий джемпер',
+    title: 'Graphite Cashmere Knit',
     subtitle: 'Heavy brushed cashmere · plush sway',
     material: 'cashmere',
+    category: 'top',
+    mountType: 'hanger',
     cutoutUrl: './assets/studio-knit.png',
     demoUrl: '../demo/garment-knit.jpg',
     glbUrl: null,
-    railNormX: 0.668,
+    railNormX: 0.625,
     widthRatio: 0.098,
     heightRatio: 0.345,
     isUserUpload: false,
     needsMatting: false,
     physics: MATERIAL_PROFILES.cashmere.physics,
     pbr: MATERIAL_PROFILES.cashmere.pbr
+  }),
+  Object.freeze({
+    id: 'palm-cap',
+    title: 'Charcoal Palm Baseball Cap',
+    subtitle: 'Structured cotton twill · volumetric 3D',
+    material: 'cotton',
+    category: 'headwear',
+    mountType: 'shelf',
+    swatch: '#3a3e42',
+    cutoutUrl: './assets/studio-palm-cap.png',
+    demoUrl: '../demo/garment-palm-cap.jpg',
+    glbUrl: './assets/demo-palm-cap.glb',
+    railNormX: 0.672,
+    widthRatio: 0.056,
+    heightRatio: 0.125,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.cotton.physics,
+    pbr: MATERIAL_PROFILES.cotton.pbr
   })
 ]);
 
@@ -164,6 +284,97 @@ const WHITELISTED_STUDIO_ASSET_RE = /^\.\/assets\/studio-[a-z0-9-]+\.png(?:\?[A-
 const WHITELISTED_DEMO_REL_RE = /^\.\.\/demo\/garment-[a-z0-9-]+\.jpg(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_ABS_PREVIEW_RE =
   /^\/(?:(?:b\/demo\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|b\/rack\/assets\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif))(?:\?[A-Za-z0-9._=&-]+)?|api\/profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+(?:\?preview=1)?)$/i;
+
+const WHITELISTED_GLB_REL_RE = /^(?:\.\/)?assets\/[A-Za-z0-9._-]+\.glb(?:\?[A-Za-z0-9._=&-]+)?$/;
+const WHITELISTED_GLB_ABS_RE =
+  /^\/(?:b\/rack\/assets\/[A-Za-z0-9._-]+\.glb|api\/profile\/garments\/[A-Za-z0-9._-]+\/model\.glb|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+\/model\.glb)(?:\?[A-Za-z0-9._=&-]+)?$/;
+
+export function normalizeCategory(rawCategory, hintText = '') {
+  const raw = typeof rawCategory === 'string' ? rawCategory.toLowerCase().trim() : '';
+  if (raw === 'top' || raw === 'tops' || raw === 'shirt' || raw === 'knit') return 'top';
+  if (raw === 'outerwear' || raw === 'coat' || raw === 'jacket' || raw === 'blazer') return 'outerwear';
+  if (raw === 'dress' || raw === 'one_piece' || raw === 'one-piece' || raw === 'gown') return 'dress';
+  if (raw === 'bottom' || raw === 'bottoms' || raw === 'trousers' || raw === 'pants' || raw === 'skirt') return 'bottom';
+  if (raw === 'headwear' || raw === 'hat' || raw === 'cap' || raw === 'beanie') return 'headwear';
+  if (raw === 'accessory' || raw === 'accessories' || raw === 'bag' || raw === 'handbag' || raw === 'scarf') return 'accessory';
+  if (raw === 'footwear' || raw === 'shoes' || raw === 'shoe' || raw === 'boots' || raw === 'sneakers') return 'footwear';
+
+  const hint = String(hintText || '').toLowerCase();
+  if (/\b(?:cap|hat|beanie|beret|fedora|bucket\s*hat|visor|headwear|snapback|baseball\s*cap)\b/.test(hint)) {
+    return 'headwear';
+  }
+  if (/\b(?:shoe|shoes|boot|boots|sneaker|sneakers|loafer|loafers|heel|heels|sandal|sandals|mule|mules|footwear|trainer|trainers)\b/.test(hint)) {
+    return 'footwear';
+  }
+  if (/\b(?:bag|handbag|tote|clutch|crossbody|backpack|belt|scarf|sunglasses|glasses|watch|jewelry|wallet|pouch|accessory)\b/.test(hint)) {
+    return 'accessory';
+  }
+  if (/\b(?:one_piece|dress|gown|jumpsuit|slip)\b/.test(hint)) {
+    return 'dress';
+  }
+  if (/\b(?:outerwear|coat|trench|overcoat|blazer|jacket|biker|moto|bomber|parka|peacoat)\b/.test(hint)) {
+    return 'outerwear';
+  }
+  if (/\b(?:bottom|trouser|trousers|pant|pants|jean|jeans|skirt|shorts|leggings)\b/.test(hint)) {
+    return 'bottom';
+  }
+  return 'top';
+}
+
+export function getMountTypeForCategory(category) {
+  const norm = normalizeCategory(category);
+  return CATEGORY_MOUNT_TYPE[norm] || 'hanger';
+}
+
+export function getPhysicalDimensionsForCategory(category) {
+  const norm = normalizeCategory(category);
+  return CATEGORY_DIMENSIONS[norm] || CATEGORY_DIMENSIONS.top;
+}
+
+export function isSafeGlbUrl(url) {
+  if (typeof url !== 'string' || !url.length) return false;
+  if (FORBIDDEN_CHARS_RE.test(url)) return false;
+  if (url.includes('..')) return false;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return false;
+  return WHITELISTED_GLB_REL_RE.test(url) || WHITELISTED_GLB_ABS_RE.test(url);
+}
+
+const WHITELISTED_GLB_NESTED_ASSET_RE =
+  /^(?:(?:\.\/)?assets\/|\/b\/rack\/assets\/)[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif|bin)(?:\?[A-Za-z0-9._=&-]+)?$/i;
+
+export function isSafeGlbNestedUri(url, currentOrigin = null) {
+  if (typeof url !== 'string' || !url.length) return false;
+  if (FORBIDDEN_CHARS_RE.test(url)) return false;
+
+  const resolvedOrigin =
+    typeof currentOrigin === 'string' && /^https?:\/\//i.test(currentOrigin)
+      ? currentOrigin
+      : (typeof globalThis !== 'undefined' &&
+         globalThis.location &&
+         typeof globalThis.location.origin === 'string' &&
+         /^https?:\/\//i.test(globalThis.location.origin)
+           ? globalThis.location.origin
+           : null);
+
+  // Allow internal blob: URLs created by GLTFLoader for embedded GLB buffers/textures (same-origin only)
+  if (/^blob:/i.test(url)) {
+    const match = SAFE_BLOB_RE.exec(url);
+    if (!match) return false;
+    if (resolvedOrigin && match[1] !== resolvedOrigin) return false;
+    return true;
+  }
+
+  let pathCandidate = url;
+  if (/^https?:\/\//i.test(url)) {
+    if (!resolvedOrigin || !url.startsWith(`${resolvedOrigin}/`)) return false;
+    pathCandidate = url.slice(resolvedOrigin.length);
+  }
+
+  if (pathCandidate.includes('..')) return false;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(pathCandidate)) return false;
+  if (isSafeGlbUrl(pathCandidate)) return true;
+  return WHITELISTED_GLB_NESTED_ASSET_RE.test(pathCandidate);
+}
 
 export function planLiveReferenceCells(count, width = 1024, height = 1024) {
   const n = Math.trunc(Number(count) || 0);
@@ -190,8 +401,8 @@ export function planLiveReferenceCells(count, width = 1024, height = 1024) {
 }
 
 export function pieceOrigin(g) {
-  if (g.sourceKind === 'saved-profile' || g.sourceKind === 'saved-look') return 'З ваших образів';
-  return g.isUserUpload ? 'Ваша річ' : 'Студійна колекція';
+  if (g.sourceKind === 'saved-profile' || g.sourceKind === 'saved-look') return 'From your looks';
+  return g.isUserUpload ? 'Your piece' : 'Studio collection';
 }
 
 export function inferGarmentProfile(raw) {
@@ -220,10 +431,20 @@ export function inferGarmentProfile(raw) {
     }
   }
 
+  const category = normalizeCategory(raw?.category, hint);
+  const mountType = getMountTypeForCategory(category);
+  const dims = getPhysicalDimensionsForCategory(category);
+
   let silhouette = 'user';
-  let widthRatio = 0.096;
-  let heightRatio = 0.385;
-  if (/\b(?:one_piece|dress|gown|jumpsuit|slip)\b/.test(hint)) {
+  let widthRatio = dims.tier0WidthRatio;
+  let heightRatio = dims.tier0HeightRatio;
+  if (category === 'headwear') {
+    silhouette = 'headwear';
+  } else if (category === 'accessory') {
+    silhouette = 'accessory';
+  } else if (category === 'footwear') {
+    silhouette = 'footwear';
+  } else if (category === 'dress') {
     silhouette = 'dress';
     widthRatio = 0.078;
     heightRatio = 0.495;
@@ -235,7 +456,7 @@ export function inferGarmentProfile(raw) {
     silhouette = 'jacket';
     widthRatio = 0.098;
     heightRatio = 0.355;
-  } else if (/\b(?:bottom|trouser|trousers|pant|pants|jean|jeans|skirt|shorts)\b/.test(hint)) {
+  } else if (category === 'bottom') {
     silhouette = 'bottom';
     widthRatio = 0.084;
     heightRatio = 0.425;
@@ -243,9 +464,12 @@ export function inferGarmentProfile(raw) {
     silhouette = 'knit';
     widthRatio = 0.098;
     heightRatio = 0.355;
+  } else {
+    widthRatio = 0.096;
+    heightRatio = 0.385;
   }
 
-  return { material, silhouette, widthRatio, heightRatio };
+  return { material, silhouette, category, mountType, widthRatio, heightRatio };
 }
 
 export function isSafeGarmentUrl(url) {
@@ -306,7 +530,7 @@ export function normalizeUserGarments(rawItems) {
     const title =
       typeof raw.title === 'string' && raw.title.trim()
         ? raw.title.trim()
-        : `Ваша річ ${normalized.length + 1}`;
+        : `Your Piece ${normalized.length + 1}`;
 
     const inferred = inferGarmentProfile(raw);
     const matProfile = MATERIAL_PROFILES[inferred.material] || MATERIAL_PROFILES.cotton;
@@ -325,6 +549,7 @@ export function normalizeUserGarments(rawItems) {
         ? raw.subtitle.trim()
         : `${sourcePrefix} · ${MATERIAL_DRAPE_LABEL[inferred.material] || 'studio cotton drape'}`;
     const rawSourceUrl = typeof raw.sourceUrl === 'string' && isSafeGarmentUrl(raw.sourceUrl) ? raw.sourceUrl : previewUrl;
+    const safeGlbUrl = typeof raw.glbUrl === 'string' && isSafeGlbUrl(raw.glbUrl.trim()) ? raw.glbUrl.trim() : null;
 
     normalized.push({
       id,
@@ -332,13 +557,14 @@ export function normalizeUserGarments(rawItems) {
       subtitle,
       material: inferred.material,
       silhouette: inferred.silhouette,
-      category: typeof raw.category === 'string' && raw.category.trim() ? raw.category.trim() : null,
+      category: inferred.category,
+      mountType: inferred.mountType,
       sourceKind,
       cutoutUrl: previewUrl,
       previewUrl,
       sourceUrl: rawSourceUrl,
       demoUrl: null,
-      glbUrl: null,
+      glbUrl: safeGlbUrl,
       railNormX: 0.5,
       widthRatio: inferred.widthRatio,
       heightRatio: inferred.heightRatio,
@@ -371,6 +597,8 @@ export function resolveRackGarments(userItems = []) {
       count <= 1
         ? +((RAIL_MIN_X + RAIL_MAX_X) / 2).toFixed(4)
         : +(RAIL_MIN_X + ((RAIL_MAX_X - RAIL_MIN_X) * idx) / (count - 1)).toFixed(4);
-    return { ...garment, railNormX };
+    const category = normalizeCategory(garment.category, garment.title);
+    const mountType = garment.mountType || getMountTypeForCategory(category);
+    return { ...garment, category, mountType, railNormX };
   });
 }

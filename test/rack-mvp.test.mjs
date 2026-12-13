@@ -7,6 +7,7 @@ import {
   STUDIO_GARMENTS,
   inferGarmentProfile,
   isSafeGarmentUrl,
+  isSafeGlbUrl,
   normalizeUserGarments,
   planLiveReferenceCells,
   resolveRackGarments
@@ -372,11 +373,11 @@ async function bootWardrobeUI({ fetchImpl, bridge } = {}) {
   return { ui, sandbox, askEl, showEl, mockDocument, revokedUrls, MockFile };
 }
 
-test('garment-catalog exports 5 luxury studio garments and all 5 material profiles', () => {
-  assert.equal(STUDIO_GARMENTS.length, 5);
+test('garment-catalog exports 6 luxury studio garments (including 2 volumetric GLB pieces) and all 5 material profiles', () => {
+  assert.equal(STUDIO_GARMENTS.length, 6);
   assert.deepEqual(
     STUDIO_GARMENTS.map((g) => g.id),
-    ['blazer', 'dress', 'overshirt', 'jacket', 'knit']
+    ['navy-longsleeve', 'blazer', 'dress', 'jacket', 'knit', 'palm-cap']
   );
 
   for (const key of ['wool', 'silk', 'cotton', 'leather', 'cashmere']) {
@@ -388,14 +389,20 @@ test('garment-catalog exports 5 luxury studio garments and all 5 material profil
     assert.equal(typeof MATERIAL_PROFILES[key].pbr.roughness, 'number');
   }
 
+  let glbCount = 0;
   for (const g of STUDIO_GARMENTS) {
     assert.ok(g.title && g.subtitle);
+    assert.ok(g.category && g.mountType);
     assert.equal(isSafeGarmentUrl(g.cutoutUrl), true);
     assert.equal(isSafeGarmentUrl(g.demoUrl), true);
-    assert.equal(g.glbUrl, null);
+    if (g.glbUrl !== null) {
+      assert.equal(isSafeGlbUrl(g.glbUrl), true);
+      glbCount += 1;
+    }
     assert.ok(g.railNormX >= 0.435 && g.railNormX <= 0.672);
     assert.ok(g.widthRatio > 0 && g.heightRatio > 0);
   }
+  assert.ok(glbCount >= 2, 'expected at least 2 GLB showcase pieces in STUDIO_GARMENTS');
 });
 
 test('isSafeGarmentUrl blocks traversal, encoded slashes/dots, SVG/HTML data URLs, remote origins, and blob:null', () => {
@@ -482,7 +489,7 @@ test('normalizeUserGarments rejects unsafe URLs, skips fromStudioRack, infers ma
 
 test('resolveRackGarments places user items first, caps at 6, and evenly distributes railNormX in [0.435, 0.672]', () => {
   const studioOnly = resolveRackGarments([]);
-  assert.equal(studioOnly.length, 5);
+  assert.equal(studioOnly.length, 6);
   assert.equal(studioOnly[0].railNormX, 0.435);
   assert.equal(studioOnly[studioOnly.length - 1].railNormX, 0.672);
 
@@ -864,7 +871,7 @@ test('wardrobe-foley dispose() removes unlock listeners, disconnects master node
   }
 });
 
-test('all 5 studio cutout PNG assets exist and are strictly under 360 KB each', async () => {
+test('all studio cutout PNG assets exist and are strictly under 360 KB each', async () => {
   const maxBytes = 360 * 1024;
   for (const g of STUDIO_GARMENTS) {
     const assetUrl = new URL(`../b/rack/${g.cutoutUrl.replace(/^\.\//, '')}`, import.meta.url);
