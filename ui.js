@@ -2322,7 +2322,7 @@
        * rejected it outright — so this slot now asks for a photo, not a stance. `full` stays
        * the internal name only because hasMain()/gates elsewhere key on it; nothing here
        * tells the viewer how to stand or frame themselves. */
-      return '<p class="glass__lede person-intro">Choose a photo to try on. An optional portrait helps preserve facial detail.</p>' +
+      return '<p class="glass__lede person-intro">Choose a photo of yourself. An optional portrait helps preserve facial detail.</p>' +
         '<div class="pslots">' +
           photoSlot('main', 'Add your photo', '') +
           photoSlot('face', 'Portrait', 'optional') +
@@ -2621,7 +2621,7 @@
         '<div class="glass__eyebrow">' + pickerCopy(kind).eyebrow + ' · FORMAT</div>' +
         '<div class="glass__h">Where to view?</div>' +
         '<p class="glass__lede pickerlede">' + (option ? esc(option.name) + '. ' : '') +
-          'Format chooses the surface for the finished result.</p>' +
+          'Choose where to view your result.</p>' +
         '<div class="formatpicks">' +
           '<button class="formatpick" type="button" data-aspect="16:9">' +
             '<span class="formatpick__shape" data-format="wide" aria-hidden="true"></span>' +

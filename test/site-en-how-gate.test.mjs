@@ -152,6 +152,16 @@ test('pipeline-deck.js hides .bar-nav and .hint inside ShadowRoot and b/index.ht
     'b/pipeline-deck.js ShadowRoot CSS must unconditionally hide .hint so Panel 01 metrics stay unobstructed'
   );
   assert.match(
+    deckJs,
+    /section\.panel:first-of-type\s*\.hero-strip\{height:auto;overflow:visible/,
+    'b/pipeline-deck.js ShadowRoot CSS must keep Panel 01 hero-strip unclipped inside the 800px laptop aperture'
+  );
+  assert.match(
+    deckJs,
+    /section\.panel:first-of-type\s*\.hero-meta\s*\.l\{/,
+    'b/pipeline-deck.js ShadowRoot CSS must size Panel 01 metric captions to clear the 800px laptop bezel'
+  );
+  assert.match(
     indexHtml,
     /<script\s+src="pipeline-deck\.js\?v=[^"]+"><\/script>/,
     'b/index.html must cache-bust pipeline-deck.js'
@@ -275,9 +285,11 @@ test('behavioral: WardrobeUI renders English-only mirror scenes across person, i
   assert.ok(ui, 'WardrobeUI.create must mount');
   assert.equal(CYRILLIC_RE.test(askRoot.innerHTML), false, 'Rendered person ask mirror must have 0 Cyrillic');
   assert.equal(CYRILLIC_RE.test(showRoot.innerHTML), false, 'Rendered initial show mirror must have 0 Cyrillic');
+  assert.match(askRoot.innerHTML, /Choose a photo of yourself/);
   assert.match(askRoot.innerHTML, /Add your photo/);
   assert.match(askRoot.innerHTML, /Choose garments/);
   assert.match(showRoot.innerHTML, /Your look will appear here/);
+  assert.match(uiJs, /Choose where to view your result\./);
 
   ui.showFailure('look', '');
   assert.equal(CYRILLIC_RE.test(showRoot.innerHTML), false, 'Rendered failure mirror must have 0 Cyrillic');
