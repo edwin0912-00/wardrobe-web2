@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <link rel="icon" href="data:," />
-  <title>WARDROBE — 3D Cloth Rack</title>
+  <title>WARDROBE — 3D Studio</title>
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three.module.min.js"
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/jsm/"
       }
     }
   </script>
@@ -778,21 +779,21 @@
   <div class="stage" id="stage">
     <div class="film" id="film" data-orbit="0">
       <img class="plate" id="plate" src="./assets/room-empty-rail.jpg" alt="WARDROBE concrete studio with empty rail" />
-      <canvas id="gl" aria-label="Гардероб у студії"></canvas>
+      <canvas id="gl" aria-label="3D Studio Showroom"></canvas>
       <div class="grade" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
     </div>
   </div>
 
-  <div class="ctx-banner" id="ctxBanner" hidden>Відновлюємо студію…</div>
+  <div class="ctx-banner" id="ctxBanner" hidden>Restoring studio…</div>
 
   <section class="fallback-card" id="fallbackCard" role="alertdialog" aria-labelledby="fbTitle" hidden>
     <div class="fallback-card__kicker">WARDROBE</div>
-    <h2 class="fallback-card__title" id="fbTitle">Студія тимчасово недоступна</h2>
-    <p class="fallback-card__body" id="fbBody">Перейдіть до огляду речей або поверніться до дзеркала.</p>
+    <h2 class="fallback-card__title" id="fbTitle">Studio temporarily unavailable</h2>
+    <p class="fallback-card__body" id="fbBody">Switch to Overview or return to the mirror.</p>
     <div class="fallback-card__actions">
-      <button type="button" class="cta-wear" id="fbSwitch25D">До огляду</button>
-      <button type="button" class="btn" id="fbClose">Закрити</button>
+      <button type="button" class="cta-wear" id="fbSwitch25D">Switch to Overview</button>
+      <button type="button" class="btn" id="fbClose">Close</button>
     </div>
   </section>
 
@@ -800,21 +801,22 @@
     <header class="hud-top">
       <div class="bar-group">
         <span class="brand-mark">WARDROBE</span>
-        <div class="seg" role="group" aria-label="Режим перегляду">
-          <button type="button" class="seg__btn" id="btnTier0" aria-pressed="false">Огляд</button>
-          <button type="button" class="seg__btn is-active" id="btnTier1" disabled aria-pressed="true">Студія</button>
+        <div class="seg" role="group" aria-label="View mode">
+          <button type="button" class="seg__btn" id="btnTier0" aria-pressed="false">Overview</button>
+          <button type="button" class="seg__btn is-active" id="btnTier1" disabled aria-pressed="true">3D Studio</button>
         </div>
       </div>
 
       <div class="bar-group">
-        <button type="button" class="top-btn is-active" id="btnAudio" aria-pressed="true"><span class="dot" aria-hidden="true"></span><span id="audioLabel">Звук</span></button>
+        <button type="button" class="top-btn is-active" id="btnAudio" aria-pressed="true"><span class="dot" aria-hidden="true"></span><span id="audioLabel">Sound</span></button>
         <button type="button" class="top-btn" id="btnSpecs" aria-pressed="false">Specs</button>
-        <button type="button" class="top-btn top-btn--close" id="btnClose" aria-label="Закрити гардероб">Закрити</button>
+        <button type="button" class="top-btn top-btn--close" id="btnClose" aria-label="Close wardrobe">Close</button>
 
         <aside class="specs-panel" id="specsPanel" hidden aria-label="Engine diagnostics">
           <span class="specs-k">FPS</span><span class="specs-v" id="sFps">--</span>
           <span class="specs-k">Frame</span><span class="specs-v" id="sFrame">-- ms</span>
           <span class="specs-k">XPBD</span><span class="specs-v" id="sXpbd">-- ms</span>
+          <span class="specs-k">3D GLB</span><span class="specs-v" id="sGlb">0</span>
           <span class="specs-k">Vertices</span><span class="specs-v" id="sVerts">--</span>
           <span class="specs-k">Constraints</span><span class="specs-v" id="sCons">--</span>
           <span class="specs-k">Draws</span><span class="specs-v" id="sDraws">--</span>
@@ -824,36 +826,36 @@
     </header>
 
     <footer class="hud-bottom" id="hudBottom">
-      <div class="hint" id="hintText">Потягніть за плечики, щоб пересунути річ</div>
+      <div class="hint" id="hintText">Drag a hanger to slide or select a piece</div>
       <div class="dock" id="dock">
         <div class="dock-status" id="dockStatus" role="status" aria-live="polite" hidden>
           <span id="dockStatusText"></span>
-          <button type="button" class="btn-retry" id="btnRetryCutout" hidden>Повторити</button>
+          <button type="button" class="btn-retry" id="btnRetryCutout" hidden>Retry</button>
         </div>
 
         <div class="dock-row">
           <div class="garment-head">
             <div class="garment-meta">
-              <div class="garment-title" id="gTitle">Гардероб</div>
-              <div class="garment-sub" id="gSub">Оберіть річ</div>
+              <div class="garment-title" id="gTitle">Wardrobe</div>
+              <div class="garment-sub" id="gSub">Select a piece</div>
             </div>
-            <div class="swatch-strip" id="swatchStrip" role="group" aria-label="Вибір речі"></div>
+            <div class="swatch-strip" id="swatchStrip" role="group" aria-label="Select piece"></div>
           </div>
-          <button type="button" class="btn" id="btnOrbit" aria-pressed="false">Огляд 360°</button>
+          <button type="button" class="btn" id="btnOrbit" aria-pressed="false">360° View</button>
           <details class="tuning">
-            <summary>Налаштування</summary>
+            <summary>Settings</summary>
             <div class="tuning-body">
-              <div class="dock-group" id="materialButtons" role="group" aria-label="Тканина"></div>
+              <div class="dock-group" id="materialButtons" role="group" aria-label="Fabric"></div>
               <div class="light-ctrl">
-                <label for="lightRange">Світло</label>
-                <input id="lightRange" type="range" min="-75" max="75" step="1" value="28" aria-label="Напрямок світла" />
+                <label for="lightRange">Light</label>
+                <input id="lightRange" type="range" min="-75" max="75" step="1" value="28" aria-label="Light direction" />
                 <span class="light-val" id="lightVal">+28°</span>
               </div>
-              <button type="button" class="btn" id="btnGust">Подих вітру</button>
-              <button type="button" class="btn" id="btnReset">Скинути</button>
+              <button type="button" class="btn" id="btnGust">Air Gust</button>
+              <button type="button" class="btn" id="btnReset">Reset</button>
             </div>
           </details>
-          <button type="button" class="cta-wear" id="btnWear">До дзеркала</button>
+          <button type="button" class="cta-wear" id="btnWear">Wear in mirror</button>
         </div>
 
       </div>
@@ -862,7 +864,18 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { STUDIO_GARMENTS, MATERIAL_PROFILES, resolveRackGarments, pieceOrigin } from './garment-catalog.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import {
+      STUDIO_GARMENTS,
+      MATERIAL_PROFILES,
+      normalizeCategory,
+      getMountTypeForCategory,
+      getPhysicalDimensionsForCategory,
+      isSafeGlbUrl,
+      resolveRackGarments,
+      pieceOrigin
+    } from './garment-catalog.js';
     import { createWardrobeFoley } from './wardrobe-foley.js';
 
 
@@ -909,6 +922,7 @@
     const sFpsEl = document.getElementById('sFps');
     const sFrameEl = document.getElementById('sFrame');
     const sXpbdEl = document.getElementById('sXpbd');
+    const sGlbEl = document.getElementById('sGlb');
     const sVertsEl = document.getElementById('sVerts');
     const sConsEl = document.getElementById('sCons');
     const sDrawsEl = document.getElementById('sDraws');
@@ -965,7 +979,7 @@
 
     function syncAudioButton() {
       const muted = foley.isMuted();
-      if (audioLabelEl) audioLabelEl.textContent = muted ? 'Тиша' : 'Звук';
+      if (audioLabelEl) audioLabelEl.textContent = muted ? 'Muted' : 'Sound';
       btnAudio.classList.toggle('is-active', !muted);
       btnAudio.setAttribute('aria-pressed', !muted ? 'true' : 'false');
     }
@@ -991,7 +1005,7 @@
           if (!disposed) {
             const g = garments[selectedIndex];
             if (g && g.loadError) {
-              showDockStatus('Зображення недоступне.', { warn: true, retry: true });
+              showDockStatus('Image unavailable.', { warn: true, retry: true });
             } else {
               dockStatusEl.hidden = true;
             }
@@ -1032,16 +1046,16 @@
       const g = garments[selectedIndex] || garments[0];
       if (!g) return false;
       if (g.loadError) {
-        showDockStatus('Завантажте зображення ще раз.', { warn: true, retry: true });
+        showDockStatus('Reload the image to try again.', { warn: true, retry: true });
         return false;
       }
       if (!g.loaded) {
-        showDockStatus('Завантажуємо річ…', { warn: false, retry: false });
+        showDockStatus('Loading piece…', { warn: false, retry: false });
         return false;
       }
       wearPending = true;
       btnWear.disabled = true;
-      btnWear.textContent = 'До дзеркала…';
+      btnWear.textContent = 'Sending…';
       foley.unlock();
       foley.playLiftWhoosh(1, 0);
 
@@ -1065,7 +1079,7 @@
           if (typeof refreshHudRef === 'function') refreshHudRef();
           else {
             btnWear.disabled = false;
-            btnWear.textContent = 'До дзеркала';
+            btnWear.textContent = 'Wear in mirror';
           }
         }
       }, window.parent && window.parent !== window ? 8000 : 400);
@@ -1141,7 +1155,7 @@
           refreshHudRef();
         } else {
           btnWear.disabled = false;
-          btnWear.textContent = 'До дзеркала';
+          btnWear.textContent = 'Wear in mirror';
         }
         if (msg.ok === false && msg.code !== 'cancelled') {
           const text = (typeof msg.message === 'string' && msg.message.trim())
@@ -1167,9 +1181,14 @@
       hudBottomEl.hidden = true;
       canvasEl.style.display = 'none';
       if (fbBodyEl) {
-        fbBodyEl.textContent = 'Перейдіть до огляду речей або поверніться до дзеркала.';
+        fbBodyEl.textContent = 'Switch to Overview or return to the mirror.';
       }
       fallbackCardEl.hidden = false;
+      Object.defineProperty(window, '__RACK_3D_STATE__', {
+        configurable: true,
+        enumerable: true,
+        get: () => ({ glbLoadedCount: 0, glbItems: [], fps: 0, tier: 'tier1' })
+      });
       window.__RACK_DEBUG__ = {
         getStats: () => ({
           tier: 'tier1',
@@ -1218,6 +1237,21 @@
     const FLOOR_Y = NDC_Y_FLOOR * HALF_H;
     const RAIL_SPAN = RAIL_X_MAX - RAIL_X_MIN;
     const RAIL_MARGIN = 0.135;
+
+    // Architectural upper display shelf (for headwear & accessories) mounted above the black steel rail
+    const SHELF_WIDTH = 1.06;
+    const SHELF_THICK = 0.028;
+    const SHELF_DEPTH = 0.36;
+    const SHELF_Z = -0.05;
+    const SHELF_CENTER_Y = RAIL_Y + 0.072;
+    const SHELF_TOP_Y = SHELF_CENTER_Y + SHELF_THICK * 0.5;
+
+    // Architectural concrete lower plinth (for footwear) resting on the oak floor
+    const PLINTH_WIDTH = 0.88;
+    const PLINTH_HEIGHT = 0.085;
+    const PLINTH_DEPTH = 0.36;
+    const PLINTH_Z = 0.22;
+    const PLINTH_TOP_Y = FLOOR_Y + PLINTH_HEIGHT;
 
     const COLS = 15;
     const ROWS = 21;
@@ -1409,7 +1443,7 @@
       return MATERIAL_SPECS[k] ? k : fallback;
     }
 
-    // Derive world dimensions cleanly from garment-catalog.js heightRatio (zero hardcoded asset URLs)
+    // Derive world dimensions cleanly from garment-catalog.js category & heightRatio
     function normalizeGarmentSpec(raw, index) {
       const id = String(raw?.id || `garment-${index}`);
       const materialKey = normalizeMaterialKey(raw?.material || raw?.materialKey, 'wool');
@@ -1422,30 +1456,48 @@
       const sourceUrl = String(raw?.sourceUrl || cutoutUrl || '');
       const sourceKind = raw?.sourceKind || (isUserUpload ? 'upload' : 'studio');
       const demoUrl = raw?.demoUrl !== undefined ? raw.demoUrl : null;
-      const glbUrl = typeof raw?.glbUrl === 'string' && raw.glbUrl.trim() ? raw.glbUrl.trim() : null;
+      const rawGlbUrl = typeof raw?.glbUrl === 'string' && raw.glbUrl.trim() ? raw.glbUrl.trim() : null;
+      const glbUrl = rawGlbUrl && isSafeGlbUrl(rawGlbUrl) ? rawGlbUrl : null;
       const railNormX = Number.isFinite(raw?.railNormX) ? raw.railNormX : null;
 
-      // Map catalog heightRatio (e.g. 0.340..0.515) directly into physical meters on the 1.85m steel rack
-      const heightRatio = Number.isFinite(raw?.heightRatio) ? raw.heightRatio : 0.385;
-      const length = Math.max(0.62, Math.min(1.34, heightRatio * 2.26));
-      const initAspect = (Number.isFinite(raw?.widthRatio) && heightRatio > 0.05)
-        ? Math.max(0.32, Math.min(0.95, (raw.widthRatio * ASPECT) / heightRatio))
-        : 0.68;
+      const category = normalizeCategory(raw?.category, `${title} ${id}`);
+      const mountType = raw?.mountType === 'hanger' || raw?.mountType === 'shelf' || raw?.mountType === 'plinth'
+        ? raw.mountType
+        : getMountTypeForCategory(category);
+      const dims = getPhysicalDimensionsForCategory(category);
+
+      // Map catalog heightRatio directly into physical meters for hanging garments;
+      // shelf (headwear/accessory) and plinth (footwear) use strict real-world category caps.
+      const heightRatio = Number.isFinite(raw?.heightRatio) ? raw.heightRatio : dims.tier0HeightRatio;
+      const length = mountType === 'hanger'
+        ? Math.max(dims.minHeight, Math.min(dims.maxHeight, heightRatio * 2.15))
+        : dims.targetHeight;
+      const initAspect = mountType === 'hanger'
+        ? ((Number.isFinite(raw?.widthRatio) && heightRatio > 0.05)
+            ? Math.max(0.32, Math.min(0.95, (raw.widthRatio * ASPECT) / heightRatio))
+            : 0.68)
+        : Math.min(1.45, dims.maxWidth / Math.max(0.08, dims.targetHeight));
 
       const rawSilhouette = typeof raw?.silhouette === 'string' ? raw.silhouette.toLowerCase().trim() : '';
-      const silhouette = rawSilhouette && ['dress', 'jacket', 'knit', 'overshirt', 'blazer', 'bottom', 'user'].includes(rawSilhouette)
+      const silhouette = rawSilhouette && ['dress', 'jacket', 'knit', 'overshirt', 'blazer', 'bottom', 'headwear', 'accessory', 'footwear', 'user'].includes(rawSilhouette)
         ? rawSilhouette
-        : (id === 'dress' ? 'dress' : id === 'jacket' ? 'jacket' : id === 'knit' ? 'knit' : id === 'overshirt' ? 'overshirt' : id === 'blazer' ? 'blazer' : 'user');
+        : (category === 'headwear' || category === 'accessory' || category === 'footwear'
+            ? category
+            : (id === 'dress' ? 'dress' : id === 'jacket' ? 'jacket' : id === 'knit' ? 'knit' : id === 'overshirt' ? 'overshirt' : id === 'blazer' ? 'blazer' : 'user'));
       const isDress = silhouette === 'dress' || id === 'dress' || materialKey === 'silk';
       const hangerWidth = isDress ? 0.34 : silhouette === 'bottom' ? 0.32 : 0.41;
       const collarDrop = isDress ? 0.072 : 0.058;
-      const restYaw = 0.43 + ((index * 3) % 5) * 0.018;
+      const restYaw = mountType === 'hanger'
+        ? (0.43 + ((index * 3) % 5) * 0.018)
+        : 0.34;
       const swatch = raw?.swatch || (isUserUpload ? '#c9b89e' : matDef.swatch);
 
       return {
         id,
         title,
         subtitle,
+        category,
+        mountType,
         cutoutUrl,
         sourceUrl,
         sourceKind,
@@ -1459,7 +1511,7 @@
         swatch,
         length,
         aspect: initAspect,
-        width: length * initAspect,
+        width: Math.min(dims.maxWidth, length * initAspect),
         hangerWidth,
         collarDrop,
         restYaw,
@@ -2090,13 +2142,22 @@
           }
           tex.mapping = THREE.EquirectangularReflectionMapping;
           tex.colorSpace = THREE.SRGBColorSpace;
+          const nextTarget = pmrem.fromEquirectangular(tex);
           if (envRenderTarget) envRenderTarget.dispose();
-          envRenderTarget = pmrem.fromEquirectangular(tex);
+          envRenderTarget = nextTarget;
           scene.environment = envRenderTarget.texture;
           scene.environmentIntensity = 0.95;
           tex.dispose();
           pmrem.dispose();
         }, undefined, () => {
+          try {
+            const fallbackRoom = new RoomEnvironment();
+            if (envRenderTarget) envRenderTarget.dispose();
+            envRenderTarget = pmrem.fromScene(fallbackRoom, 0.04);
+            scene.environment = envRenderTarget.texture;
+            scene.environmentIntensity = 0.88;
+            fallbackRoom.dispose();
+          } catch {}
           pmrem.dispose();
         });
       }
@@ -2227,6 +2288,54 @@
       studioGroup.add(studioFloor, studioBack, studioLeft, studioRight, studioCeil, rackFrame);
       scene.add(studioGroup);
 
+      // Architectural concrete + walnut upper display shelf (for headwear & accessories)
+      // Mounted via matte-black steel standoffs directly above the black steel rail; visible in both Plate & 360° Studio.
+      const shelfConcreteMat = new THREE.MeshStandardMaterial({
+        map: concreteTex,
+        color: 0xc2c5c3,
+        roughness: 0.84,
+        metalness: 0.03,
+      });
+      const shelfGroup = new THREE.Group();
+      shelfGroup.visible = false;
+      const shelfSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(SHELF_WIDTH, SHELF_THICK, SHELF_DEPTH),
+        shelfConcreteMat
+      );
+      shelfSlab.position.set(RAIL_CENTER_X, SHELF_CENTER_Y, SHELF_Z);
+      shelfSlab.castShadow = true;
+      shelfSlab.receiveShadow = true;
+      shelfGroup.add(shelfSlab);
+
+      const standoffH = SHELF_CENTER_Y - SHELF_THICK * 0.5 - RAIL_Y;
+      const standoffGeo = new THREE.BoxGeometry(0.020, Math.max(0.02, standoffH), 0.020);
+      const braceGeo = new THREE.BoxGeometry(0.020, 0.014, SHELF_DEPTH * 0.80);
+      for (const dx of [-SHELF_WIDTH * 0.40, SHELF_WIDTH * 0.40]) {
+        const post = new THREE.Mesh(standoffGeo, steelRackMat);
+        post.position.set(RAIL_CENTER_X + dx, RAIL_Y + standoffH * 0.5, 0);
+        post.castShadow = true;
+        shelfGroup.add(post);
+
+        const brace = new THREE.Mesh(braceGeo, steelRackMat);
+        brace.position.set(RAIL_CENTER_X + dx, SHELF_CENTER_Y - SHELF_THICK * 0.5 - 0.007, SHELF_Z);
+        brace.castShadow = true;
+        shelfGroup.add(brace);
+      }
+      scene.add(shelfGroup);
+
+      // Subtle architectural concrete floor plinth (for footwear)
+      const plinthGroup = new THREE.Group();
+      plinthGroup.visible = false;
+      const plinthSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(PLINTH_WIDTH, PLINTH_HEIGHT, PLINTH_DEPTH),
+        shelfConcreteMat
+      );
+      plinthSlab.position.set(RAIL_CENTER_X, FLOOR_Y + PLINTH_HEIGHT * 0.5, PLINTH_Z);
+      plinthSlab.castShadow = true;
+      plinthSlab.receiveShadow = true;
+      plinthGroup.add(plinthSlab);
+      scene.add(plinthGroup);
+
       // =======================================================================
       // 5. WALNUT WOODEN HANGER + NEUTRAL ERROR PLACEHOLDER
       // =======================================================================
@@ -2241,6 +2350,13 @@
         clearcoatRoughness: 0.34,
         envMapIntensity: 0.95,
       });
+      const shelfInlay = new THREE.Mesh(
+        new THREE.BoxGeometry(SHELF_WIDTH - 0.024, 0.004, SHELF_DEPTH - 0.024),
+        walnutMat
+      );
+      shelfInlay.position.set(RAIL_CENTER_X, SHELF_TOP_Y - 0.002, SHELF_Z);
+      shelfInlay.receiveShadow = true;
+      shelfGroup.add(shelfInlay);
       const hookSteelMat = new THREE.MeshStandardMaterial({
         color: 0xb9bec2,
         roughness: 0.26,
@@ -2312,6 +2428,13 @@
         const hw = spec.width * 0.5;
         const absU = Math.abs(u);
         const x = u * hw;
+
+        if (spec.mountType !== 'hanger') {
+          // Shelf / plinth upright 2D placeholder resting cleanly on y = 0 (surface top)
+          const y = (1 - v) * spec.length;
+          const dome = Math.cos(Math.min(1, absU) * Math.PI * 0.5) * Math.sin(v * Math.PI) * 0.018;
+          return [x, y, dome];
+        }
 
         const topArch = -spec.collarDrop - 0.014 * (u * u);
         const y = topArch - v * spec.length;
@@ -2454,8 +2577,9 @@
             uvs[idx * 2 + 1] = v;
 
             // Uniform normalized vertex invMass (1.0) ensures identical stiff structural convergence;
-            // garment massKg drives hanger inertia, collisions, wind airLift & bending personality.
-            if (r === 0) invMass[idx] = 0;
+            // shelf/plinth pieces stay completely rigid (zero swing or gravity sag).
+            if (spec.mountType !== 'hanger') invMass[idx] = 0;
+            else if (r === 0) invMass[idx] = 0;
             else if (r === 1) invMass[idx] = 0.5;
             else invMass[idx] = 1.0;
           }
@@ -2548,19 +2672,22 @@
         errPlaceholder.userData.garmentIndex = index;
         scene.add(errPlaceholder);
 
-        const hangerGroup = createWalnutHangerMesh(spec.hangerWidth);
+        const isHanger = spec.mountType === 'hanger';
+        const hangerGroup = isHanger ? createWalnutHangerMesh(spec.hangerWidth) : new THREE.Group();
         hangerGroup.traverse((o) => {
           if (o.isMesh) o.userData.garmentIndex = index;
         });
         scene.add(hangerGroup);
 
         const hangerHit = new THREE.Mesh(
-          new THREE.BoxGeometry(spec.hangerWidth * 1.12, 0.22, 0.14),
+          isHanger
+            ? new THREE.BoxGeometry(spec.hangerWidth * 1.12, 0.22, 0.14)
+            : new THREE.BoxGeometry(Math.max(0.28, spec.width * 1.25), Math.max(0.20, spec.length * 1.25), 0.34),
           hitProxyMat
         );
-        hangerHit.position.set(0, -0.09, 0);
+        hangerHit.position.set(0, isHanger ? -0.09 : Math.max(0.10, spec.length * 0.55), 0);
         hangerHit.userData.garmentIndex = index;
-        hangerHit.userData.isHanger = true;
+        hangerHit.userData.isHanger = isHanger;
         hangerGroup.add(hangerHit);
 
         const entity = {
@@ -2584,6 +2711,7 @@
           clothMesh,
           errPlaceholder,
           glbRoot: null,
+          glbMeta: null,
           glbLoadSeq: 0,
           meshMat,
           customDepthMat: null,
@@ -2624,10 +2752,11 @@
       }
 
       function markCutoutLoadFailure(g) {
+        if (g.glbRoot) return;
         g.loadError = true;
         g.loaded = false;
         g.clothMesh.visible = false;
-        g.errPlaceholder.visible = !g.glbRoot;
+        g.errPlaceholder.visible = true;
         if (swatchButtons[g.index]) {
           swatchButtons[g.index].classList.add('is-error');
         }
@@ -2636,12 +2765,41 @@
         }
       }
 
+      function disposePlaceholderResources(g) {
+        if (g.customDepthMat) {
+          g.customDepthMat.dispose();
+          g.customDepthMat = null;
+          g.clothMesh.customDepthMaterial = null;
+        }
+        if (g.albedoTex) {
+          g.albedoTex.dispose();
+          g.albedoTex = null;
+          g.meshMat.map = null;
+        }
+        if (g.normalTex) {
+          g.normalTex.dispose();
+          g.normalTex = null;
+          g.meshMat.normalMap = null;
+        }
+        if (g.roughnessTex) {
+          g.roughnessTex.dispose();
+          g.roughnessTex = null;
+          g.meshMat.roughnessMap = null;
+        }
+        g.macroData = null;
+        g.meshMat.needsUpdate = true;
+      }
+
       function loadGarmentCutout(g) {
         const gen = g.loadGeneration;
         g.loadError = false;
         g.errPlaceholder.visible = false;
         if (swatchButtons[g.index]) {
           swatchButtons[g.index].classList.remove('is-error');
+        }
+        if (g.glbRoot) {
+          g.loaded = true;
+          return;
         }
         if (!g.spec.cutoutUrl) {
           markCutoutLoadFailure(g);
@@ -2654,6 +2812,7 @@
         }
         img.onload = () => {
           if (disposed || gen !== rackGeneration) return;
+          if (g.glbRoot) return;
           const processed = processLoadedGarmentImage(img, g.spec, maxAniso);
           if (!processed) {
             markCutoutLoadFailure(g);
@@ -2666,17 +2825,23 @@
           g.albedoTex = processed.albedoTex;
           g.macroData = processed.macroData;
 
-          // Lock world width to exact cropped studio PNG aspect ratio * catalog-derived length,
-          // clamped to realistic tailored shoulder width (<= 0.62m) so boxy uploads don't dwarf neighbors
-          const clampedAspect = Math.max(0.28, Math.min(1.05, processed.trueAspect));
-          g.spec.aspect = clampedAspect;
-          const rawWidth = g.spec.length * clampedAspect;
-          if (rawWidth > 0.62) {
-            const fitScale = 0.62 / rawWidth;
-            g.spec.width = 0.62;
-            g.spec.length = Math.max(0.58, g.spec.length * fitScale);
+          const dims = getPhysicalDimensionsForCategory(g.spec.category);
+          if (g.spec.mountType === 'hanger') {
+            const clampedAspect = Math.max(0.28, Math.min(1.05, processed.trueAspect));
+            g.spec.aspect = clampedAspect;
+            const rawWidth = g.spec.length * clampedAspect;
+            if (rawWidth > dims.maxWidth) {
+              const fitScale = dims.maxWidth / rawWidth;
+              g.spec.width = dims.maxWidth;
+              g.spec.length = Math.max(0.58, g.spec.length * fitScale);
+            } else {
+              g.spec.width = rawWidth;
+            }
           } else {
-            g.spec.width = rawWidth;
+            const clampedAspect = Math.max(0.55, Math.min(1.85, processed.trueAspect));
+            g.spec.aspect = clampedAspect;
+            g.spec.length = dims.targetHeight;
+            g.spec.width = Math.min(dims.maxWidth, g.spec.length * clampedAspect);
           }
           if (processed.dominantSwatch && g.spec.isUserUpload) {
             g.spec.swatch = processed.dominantSwatch;
@@ -2684,7 +2849,7 @@
             const dot = swBtn?.querySelector('.swatch-dot');
             if (dot) dot.style.background = processed.dominantSwatch;
           }
-          if (Number.isFinite(processed.topBandRatio) && g.hangerGroup) {
+          if (g.spec.mountType === 'hanger' && Number.isFinite(processed.topBandRatio) && g.hangerGroup) {
             const desiredHangerW = Math.max(0.26, Math.min(0.45, g.spec.width * Math.max(0.55, Math.min(0.95, processed.topBandRatio)) * 0.92));
             const baseW = Math.max(0.26, g.spec.hangerWidth || 0.41);
             const hangerScaleX = Math.max(0.72, Math.min(1.12, desiredHangerW / baseW));
@@ -2722,13 +2887,15 @@
             refreshHud();
           }
 
-          const motionScale = reducedMotion ? 0.25 : 1.0;
-          g.omegaX += 0.14 * motionScale;
-          g.omegaZ += ((g.index % 2 === 0 ? 1 : -1) * 0.06) * motionScale;
+          if (g.spec.mountType === 'hanger') {
+            const motionScale = reducedMotion ? 0.25 : 1.0;
+            g.omegaX += 0.14 * motionScale;
+            g.omegaZ += ((g.index % 2 === 0 ? 1 : -1) * 0.06) * motionScale;
+          }
         };
         img.onerror = () => {
           if (disposed || gen !== rackGeneration) return;
-          // Never substitute another garment's PNG on load failure
+          if (g.glbRoot) return;
           markCutoutLoadFailure(g);
         };
         img.src = g.spec.cutoutUrl;
@@ -2740,8 +2907,10 @@
         scene.remove(g.errPlaceholder);
         scene.remove(g.hangerGroup);
         if (g.glbRoot) {
+          g.hangerGroup.remove(g.glbRoot);
           disposeObject3D(g.glbRoot);
           g.glbRoot = null;
+          g.glbMeta = null;
         }
         g.hangerGroup.traverse((o) => {
           if (o.isMesh && o.geometry && o !== g.hangerHit) {
@@ -2749,12 +2918,9 @@
           }
         });
         g.hangerHit.geometry.dispose();
+        disposePlaceholderResources(g);
         g.geo.dispose();
         g.meshMat.dispose();
-        if (g.customDepthMat) g.customDepthMat.dispose();
-        if (g.albedoTex) g.albedoTex.dispose();
-        if (g.normalTex) g.normalTex.dispose();
-        if (g.roughnessTex) g.roughnessTex.dispose();
       }
 
       function applyMaterialToGarment(g, matKey, impulseFeedback = true) {
@@ -2790,14 +2956,16 @@
           enhanceGlbMaterials(g.glbRoot, matKey);
         }
 
-        if (impulseFeedback) {
+        if (impulseFeedback && g.spec.mountType === 'hanger') {
           const scale = reducedMotion ? 0.35 : 1.0;
-          for (let r = 2; r < ROWS; r++) {
-            const w = r / (ROWS - 1);
-            for (let c = 0; c < COLS; c++) {
-              const i3 = (r * COLS + c) * 3;
-              g.vel[i3] += 0.40 * w * m.airLift * scale;
-              g.vel[i3 + 2] += (0.50 + 0.25 * Math.sin(c * 0.7)) * w * m.airLift * scale;
+          if (!g.glbRoot) {
+            for (let r = 2; r < ROWS; r++) {
+              const w = r / (ROWS - 1);
+              for (let c = 0; c < COLS; c++) {
+                const i3 = (r * COLS + c) * 3;
+                g.vel[i3] += 0.40 * w * m.airLift * scale;
+                g.vel[i3 + 2] += (0.50 + 0.25 * Math.sin(c * 0.7)) * w * m.airLift * scale;
+              }
             }
           }
           g.omegaX += 0.40 * scale;
@@ -2805,9 +2973,19 @@
       }
 
       function updateHangerTransform(g) {
-        g.euler.set(g.thetaX, g.thetaY, g.thetaZ, 'YXZ');
-        g.quat.setFromEuler(g.euler);
-        g.vecPos.set(g.railX, RAIL_Y, 0);
+        if (g.spec.mountType === 'shelf') {
+          g.euler.set(0, g.thetaY, 0, 'YXZ');
+          g.quat.setFromEuler(g.euler);
+          g.vecPos.set(g.railX, SHELF_TOP_Y, SHELF_Z);
+        } else if (g.spec.mountType === 'plinth') {
+          g.euler.set(0, g.thetaY, 0, 'YXZ');
+          g.quat.setFromEuler(g.euler);
+          g.vecPos.set(g.railX, PLINTH_TOP_Y, PLINTH_Z);
+        } else {
+          g.euler.set(g.thetaX, g.thetaY, g.thetaZ, 'YXZ');
+          g.quat.setFromEuler(g.euler);
+          g.vecPos.set(g.railX, RAIL_Y, 0);
+        }
         g.matrix.compose(g.vecPos, g.quat, g.vecScale);
         g.hangerGroup.position.copy(g.vecPos);
         g.hangerGroup.quaternion.copy(g.quat);
@@ -2882,8 +3060,20 @@
       }
 
       // =======================================================================
-      // 7. FUTURE TRELLIS 2 / HUNYUAN3D GLB GARMENT LOADER HOOK (LIFECYCLE-SAFE)
+      // 7. REAL SAME-ORIGIN GLTFLOADER PIPELINE + CATEGORY BOX3 NORMALIZATION
       // =======================================================================
+      const gltfLoader = new GLTFLoader();
+
+      function countTriangles(rootObj) {
+        let tris = 0;
+        rootObj.traverse((node) => {
+          if (!node.isMesh || !node.geometry) return;
+          const idx = node.geometry.index;
+          tris += idx ? idx.count / 3 : (node.geometry.attributes.position?.count || 0) / 3;
+        });
+        return Math.round(tris);
+      }
+
       function enhanceGlbMaterials(rootObject3D, materialKey = 'wool') {
         const m = MATERIAL_SPECS[normalizeMaterialKey(materialKey)] || MATERIAL_SPECS.wool;
         rootObject3D.traverse((node) => {
@@ -2896,14 +3086,19 @@
             map: srcMat ? srcMat.map || null : null,
             normalMap: srcMat ? srcMat.normalMap || null : null,
             roughnessMap: srcMat ? srcMat.roughnessMap || null : null,
-            roughness: m.roughness,
-            metalness: m.metalness,
+            metalnessMap: srcMat ? srcMat.metalnessMap || null : null,
+            aoMap: srcMat ? srcMat.aoMap || null : null,
+            emissive: srcMat && srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
+            emissiveMap: srcMat ? srcMat.emissiveMap || null : null,
+            vertexColors: Boolean(srcMat && srcMat.vertexColors),
+            roughness: Math.max(0.35, m.roughness),
+            metalness: srcMat && srcMat.metalnessMap ? srcMat.metalness : m.metalness,
             sheen: m.sheen,
             sheenColor: new THREE.Color(m.sheenColor),
             sheenRoughness: m.sheenRoughness,
             clearcoat: m.clearcoat,
             clearcoatRoughness: m.clearcoatRoughness,
-            envMapIntensity: 0.95,
+            envMapIntensity: 0.92,
             side: THREE.DoubleSide,
           });
           if (srcMat && srcMat !== phys) srcMat.dispose?.();
@@ -2912,8 +3107,21 @@
         return rootObject3D;
       }
 
+      async function defaultGlbLoader(url) {
+        if (!isSafeGlbUrl(url)) {
+          throw new Error(`Blocked unsafe GLB URL: ${url}`);
+        }
+        return await gltfLoader.loadAsync(url);
+      }
+
+      function refreshGlbTelemetry() {
+        const count = garments.reduce((acc, g) => acc + (g.glbRoot ? 1 : 0), 0);
+        if (sGlbEl) sGlbEl.textContent = String(count);
+        return count;
+      }
+
       window.__RACK_GLB__ = {
-        loader: null,
+        loader: defaultGlbLoader,
         registerGlbGarmentLoader(loaderFn) {
           if (typeof loaderFn !== 'function') return false;
           this.loader = loaderFn;
@@ -2924,6 +3132,9 @@
           if (typeof this.loader !== 'function') {
             throw new Error('No GLB loader registered via window.__RACK_GLB__.registerGlbGarmentLoader(fn)');
           }
+          if (!isSafeGlbUrl(glbUrl)) {
+            throw new Error(`Rejected unsafe GLB URL: ${glbUrl}`);
+          }
           const g = typeof garmentIdOrIndex === 'number'
             ? garments[garmentIdOrIndex]
             : garments.find((x) => x.spec.id === garmentIdOrIndex);
@@ -2933,12 +3144,12 @@
           const gen = rackGeneration;
 
           const loaded = await this.loader(glbUrl, g.spec);
-          const root = loaded?.scene || loaded;
-          if (!root || !root.isObject3D) return false;
+          const rawScene = loaded?.scene || loaded;
+          if (!rawScene || !rawScene.isObject3D) return false;
 
           // Reject stale async completions and dispose their GPU resources
           if (disposed || gen !== rackGeneration || seq !== g.glbLoadSeq || !garments.includes(g)) {
-            disposeObject3D(root);
+            disposeObject3D(rawScene);
             return false;
           }
 
@@ -2946,35 +3157,99 @@
             g.hangerGroup.remove(g.glbRoot);
             disposeObject3D(g.glbRoot);
             g.glbRoot = null;
+            g.glbMeta = null;
           }
 
-          enhanceGlbMaterials(root, materialKey || g.materialKey);
+          enhanceGlbMaterials(rawScene, materialKey || g.materialKey);
 
-          const box = new THREE.Box3().setFromObject(root);
-          const size = new THREE.Vector3();
-          const center = new THREE.Vector3();
-          box.getSize(size);
-          box.getCenter(center);
-          const scale = size.y > 1e-4 ? g.spec.length / size.y : 1;
-          root.scale.setScalar(scale);
-          root.position.set(-center.x * scale, -box.max.y * scale - g.spec.collarDrop, -center.z * scale);
-          root.traverse((o) => {
+          const container = new THREE.Group();
+          container.add(rawScene);
+          rawScene.updateMatrixWorld(true);
+
+          const rawBox = new THREE.Box3().setFromObject(rawScene);
+          const rawSize = new THREE.Vector3();
+          rawBox.getSize(rawSize);
+
+          const dims = getPhysicalDimensionsForCategory(g.spec.category);
+          const safeY = Math.max(1e-4, rawSize.y);
+          const safeX = Math.max(1e-4, rawSize.x);
+          const safeZ = Math.max(1e-4, rawSize.z);
+
+          let scale = dims.targetHeight / safeY;
+          if (rawSize.x * scale > dims.maxWidth) scale = dims.maxWidth / safeX;
+          if (rawSize.z * scale > dims.maxDepth) scale = dims.maxDepth / safeZ;
+          if (rawSize.y * scale > dims.maxHeight) scale = dims.maxHeight / safeY;
+
+          rawScene.scale.setScalar(scale);
+          rawScene.updateMatrixWorld(true);
+          const scaledBox = new THREE.Box3().setFromObject(rawScene);
+          const scaledSize = new THREE.Vector3();
+          const scaledCenter = new THREE.Vector3();
+          scaledBox.getSize(scaledSize);
+          scaledBox.getCenter(scaledCenter);
+
+          if (g.spec.mountType === 'hanger') {
+            // Top shoulder/collar center anchored cleanly onto the walnut hanger bar below the rail hook
+            const collarAnchorY = -Math.max(0.048, g.spec.collarDrop * 0.92);
+            rawScene.position.set(
+              -scaledCenter.x,
+              collarAnchorY - scaledBox.max.y,
+              -scaledCenter.z
+            );
+            if (g.hangerGroup && g.spec.hangerWidth > 0) {
+              const shoulderW = Math.max(0.30, Math.min(0.46, scaledSize.x * 0.72));
+              g.hangerGroup.scale.x = Math.max(0.75, Math.min(1.12, shoulderW / g.spec.hangerWidth));
+            }
+          } else {
+            // Rigid flat seating on architectural upper shelf (headwear/accessory) or floor plinth (footwear):
+            // local min.y === 0 => world min.y === SHELF_TOP_Y or PLINTH_TOP_Y
+            rawScene.position.set(
+              -scaledCenter.x,
+              -scaledBox.min.y,
+              -scaledCenter.z
+            );
+          }
+
+          container.traverse((o) => {
             if (o.isMesh) o.userData.garmentIndex = g.index;
           });
 
-          g.glbRoot = root;
-          g.hangerGroup.add(root);
+          const triangles = countTriangles(container);
+          g.glbRoot = container;
+          g.glbMeta = {
+            triangles,
+            heightMeters: Number(scaledSize.y.toFixed(4)),
+            widthMeters: Number(scaledSize.x.toFixed(4)),
+            depthMeters: Number(scaledSize.z.toFixed(4)),
+          };
+          g.spec.length = scaledSize.y;
+          g.spec.width = scaledSize.x;
+
+          g.hangerGroup.add(container);
           g.clothMesh.visible = false;
           g.errPlaceholder.visible = false;
+          disposePlaceholderResources(g);
+          g.loadError = false;
+          if (!g.loaded) {
+            g.loaded = true;
+            loadedCutoutsCount++;
+          }
+          if (swatchButtons[g.index]) {
+            swatchButtons[g.index].classList.remove('is-error');
+          }
+          refreshGlbTelemetry();
+          if (g.index === selectedIndex) {
+            refreshHud();
+          }
           return true;
         },
       };
 
       // =======================================================================
-      // 8. RACK COLLECTION MANAGEMENT
+      // 8. RACK COLLECTION MANAGEMENT (CATEGORY-AWARE MOUNTING)
       // =======================================================================
       function computeSignature(items) {
-        return items.map((g, i) => `${g?.id || i}|${g?.cutoutUrl || g?.previewUrl || ''}|${g?.material || ''}`).join(';;');
+        return items.map((g, i) => `${g?.id || i}|${g?.cutoutUrl || g?.previewUrl || ''}|${g?.glbUrl || ''}|${g?.category || ''}|${g?.material || ''}`).join(';;');
       }
 
       function mountGarments(rawItems, preferredSelectedId = null) {
@@ -2997,24 +3272,54 @@
         }
         garments = [];
 
-        const count = list.length;
+        // Partition items by mountType so hangers span the rail, shelf items sit centered on the upper shelf,
+        // and plinth items rest centered on the lower concrete plinth.
+        const hangerIndices = [];
+        const shelfIndices = [];
+        const plinthIndices = [];
+        for (let i = 0; i < list.length; i++) {
+          const raw = list[i];
+          const cat = normalizeCategory(raw?.category, `${raw?.title || ''} ${raw?.id || ''}`);
+          const mt = raw?.mountType === 'hanger' || raw?.mountType === 'shelf' || raw?.mountType === 'plinth'
+            ? raw.mountType
+            : getMountTypeForCategory(cat);
+          if (mt === 'shelf') shelfIndices.push(i);
+          else if (mt === 'plinth') plinthIndices.push(i);
+          else hangerIndices.push(i);
+        }
+
         const usableStart = RAIL_X_MIN + RAIL_MARGIN + 0.03;
         const usableEnd = RAIL_X_MAX - RAIL_MARGIN - 0.03;
         const span = Math.max(0.2, usableEnd - usableStart);
-        minSpacing = count > 1 ? Math.min(0.215, (span * 0.72) / (count - 1)) : 0.215;
+        minSpacing = hangerIndices.length > 1 ? Math.min(0.215, (span * 0.72) / (hangerIndices.length - 1)) : 0.215;
 
-        for (let i = 0; i < count; i++) {
+        const slotXByIndex = new Float32Array(list.length);
+        hangerIndices.forEach((origIdx, k) => {
+          const frac = hangerIndices.length > 1 ? k / (hangerIndices.length - 1) : 0.5;
+          slotXByIndex[origIdx] = usableStart + frac * span;
+        });
+        const shelfUsableSpan = Math.max(0.24, SHELF_WIDTH - 0.34);
+        shelfIndices.forEach((origIdx, k) => {
+          const frac = shelfIndices.length > 1 ? k / (shelfIndices.length - 1) : 0.5;
+          slotXByIndex[origIdx] = RAIL_CENTER_X + (frac - 0.5) * shelfUsableSpan;
+        });
+        const plinthUsableSpan = Math.max(0.24, PLINTH_WIDTH - 0.32);
+        plinthIndices.forEach((origIdx, k) => {
+          const frac = plinthIndices.length > 1 ? k / (plinthIndices.length - 1) : 0.5;
+          slotXByIndex[origIdx] = RAIL_CENTER_X + (frac - 0.5) * plinthUsableSpan;
+        });
+
+        shelfGroup.visible = shelfIndices.length > 0;
+        plinthGroup.visible = plinthIndices.length > 0;
+
+        for (let i = 0; i < list.length; i++) {
           const raw = list[i];
-          const frac = count > 1 ? i / (count - 1) : 0.5;
-          let rx = usableStart + frac * span;
-          if (Number.isFinite(raw?.railNormX)) {
-            const fromNorm = (2 * raw.railNormX - 1) * HALF_W;
-            rx = Math.max(usableStart, Math.min(usableEnd, fromNorm));
-          }
-          const ent = createGarmentEntity(raw, i, rx);
+          const ent = createGarmentEntity(raw, i, slotXByIndex[i]);
           garments.push(ent);
           if (ent.spec.glbUrl && typeof window.__RACK_GLB__?.loader === 'function') {
-            window.__RACK_GLB__.mountGlbOnGarment(i, ent.spec.glbUrl, ent.materialKey).catch(() => {});
+            window.__RACK_GLB__.mountGlbOnGarment(i, ent.spec.glbUrl, ent.materialKey).catch((err) => {
+              console.warn(`GLB load failed for ${ent.spec.id}, keeping 2D/cloth fallback:`, err);
+            });
           }
         }
 
@@ -3022,6 +3327,7 @@
         totalConstraints = garments.reduce((acc, g) => acc + g.numConstraints, 0);
         sVertsEl.textContent = totalVertices.toLocaleString();
         sConsEl.textContent = totalConstraints.toLocaleString();
+        refreshGlbTelemetry();
 
         rebuildSwatchStrip();
 
@@ -3060,21 +3366,24 @@
         const d = dir >= 0 ? 1 : -1;
         const scale = reducedMotion ? 0.45 : 1.0;
         foley.playLiftWhoosh(d, d * 0.25);
-        for (let i = 0; i < garments.length; i++) {
-          const g = garments[i];
-          const delayFactor = d > 0 ? i : garments.length - 1 - i;
+        const hangers = garments.filter((g) => g.spec.mountType === 'hanger');
+        for (let i = 0; i < hangers.length; i++) {
+          const g = hangers[i];
+          const delayFactor = d > 0 ? i : hangers.length - 1 - i;
           scheduleTimer(() => {
             if (!garments.includes(g)) return;
             g.vx += d * (1.20 + 0.24 / Math.max(0.4, g.matSpec.massKg)) * scale;
             g.omegaZ -= d * 1.05 * scale;
             g.omegaY += d * 1.25 * scale;
             g.omegaX += 0.55 * scale;
-            for (let r = 2; r < ROWS; r++) {
-              const w = r / (ROWS - 1);
-              for (let c = 0; c < COLS; c++) {
-                const i3 = (r * COLS + c) * 3;
-                g.vel[i3] += d * (2.35 * w * (0.45 + 0.55 * g.matSpec.airLift)) * scale;
-                g.vel[i3 + 2] += (1.00 + 0.45 * Math.sin(c * 0.6)) * w * g.matSpec.airLift * scale;
+            if (!g.glbRoot) {
+              for (let r = 2; r < ROWS; r++) {
+                const w = r / (ROWS - 1);
+                for (let c = 0; c < COLS; c++) {
+                  const i3 = (r * COLS + c) * 3;
+                  g.vel[i3] += d * (2.35 * w * (0.45 + 0.55 * g.matSpec.airLift)) * scale;
+                  g.vel[i3 + 2] += (1.00 + 0.45 * Math.sin(c * 0.6)) * w * g.matSpec.airLift * scale;
+                }
               }
             }
             foley.playFabricRustle(g.matSpec.foley, 0.65, railXToPan(g.railX));
@@ -3115,12 +3424,30 @@
         const ambientScale = reducedMotion ? 0.22 : 1.0;
         const dampBoost = reducedMotion ? 1.35 : 1.0;
 
+        const hangerList = [];
+        for (let i = 0; i < garments.length; i++) {
+          if (garments[i].spec.mountType === 'hanger') hangerList.push(garments[i]);
+        }
+
         for (let step = 0; step < SUBSTEPS; step++) {
           simTime += subDt;
 
-          // A. Hanger & Rail Rigid-Body Dynamics
+          // A. Hanger & Rail Rigid-Body Dynamics (strictly rigid static seating on shelf/plinth!)
           for (let i = 0; i < garments.length; i++) {
             const g = garments[i];
+            if (g.spec.mountType !== 'hanger') {
+              // Shelf (headwear/accessory) and plinth (footwear) NEVER swing or slide off their surface
+              g.vx = 0;
+              g.prevVx = 0;
+              g.thetaX = 0;
+              g.omegaX = 0;
+              g.thetaZ = 0;
+              g.omegaZ = 0;
+              g.targetYaw = (i === selectedIndex ? 0.22 : g.spec.restYaw);
+              g.thetaY += (g.targetYaw - g.thetaY) * Math.min(1, subDt * 6.5);
+              g.omegaY = 0;
+              continue;
+            }
             g.prevVx = g.vx;
 
             if (drag.mode === 'hanger' && drag.garmentIndex === i) {
@@ -3167,20 +3494,22 @@
             g.thetaY += g.omegaY * subDt;
           }
 
-          // B. Hanger-to-Hanger Elastic Neighbor Collisions with Impulse Transfer
+          // B. Hanger-to-Hanger Elastic Neighbor Collisions with Impulse Transfer (rail items only)
+          if (hangerList.length > 1) {
           for (let pass = 0; pass < 4; pass++) {
             const forward = (pass & 1) === 0;
-            const start = forward ? 0 : garments.length - 2;
-            const end = forward ? garments.length - 1 : -1;
+            const start = forward ? 0 : hangerList.length - 2;
+            const end = forward ? hangerList.length - 1 : -1;
             const stepIdx = forward ? 1 : -1;
-            for (let i = start; i !== end; i += stepIdx) {
-              const a = garments[i];
-              const b = garments[i + 1];
+            for (let hi = start; hi !== end; hi += stepIdx) {
+              const a = hangerList[hi];
+              const b = hangerList[hi + 1];
+              if (!a || !b) continue;
               const gap = b.railX - a.railX;
               if (gap < minSpacing) {
                 const overlap = minSpacing - gap;
-                const dragA = drag.mode === 'hanger' && drag.garmentIndex === i;
-                const dragB = drag.mode === 'hanger' && drag.garmentIndex === i + 1;
+                const dragA = drag.mode === 'hanger' && drag.garmentIndex === a.index;
+                const dragB = drag.mode === 'hanger' && drag.garmentIndex === b.index;
 
                 if (dragA) b.railX += overlap;
                 else if (dragB) a.railX -= overlap;
@@ -3211,11 +3540,42 @@
               }
             }
           }
+          }
 
           // C. Per-Vertex XPBD Cloth Integration & Bidirectional Distance Constraints
           for (let gi = 0; gi < garments.length; gi++) {
             const g = garments[gi];
             updateHangerTransform(g);
+
+            // Rigid GLB hanger items still receive subtle gust pendulum sway without cloth vertex solve
+            if (g.spec.mountType !== 'hanger') {
+              if (!g.glbRoot && g.clothMesh.visible) {
+                const m = g.matrix.elements;
+                const pos = g.pos;
+                const restLocal = g.restLocal;
+                for (let i = 0; i < VERTS_PER_GARMENT; i++) {
+                  const i3 = i * 3;
+                  const lx = restLocal[i3], ly = restLocal[i3 + 1], lz = restLocal[i3 + 2];
+                  pos[i3]     = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+                  pos[i3 + 1] = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+                  pos[i3 + 2] = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+                }
+              }
+              continue;
+            }
+            if (g.glbRoot) {
+              if (gustState.active) {
+                const waveX = (gustState.dir > 0 ? RAIL_X_MIN - 0.6 : RAIL_X_MAX + 0.6) + gustState.dir * gustState.time * 2.35;
+                const dist = g.railX - waveX;
+                const env = Math.exp(-(dist * dist) / 0.24) * gustState.strength;
+                if (step === 0 && env > 0.55) {
+                  g.omegaZ -= gustState.dir * env * 0.08;
+                  g.omegaX += env * 0.06;
+                  foley.playFabricRustle(g.matSpec.foley, Math.min(0.8, env * 0.7), railXToPan(g.railX));
+                }
+              }
+              continue;
+            }
 
             const m = g.matrix.elements;
             const pos = g.pos;
@@ -3423,10 +3783,12 @@
             maxSlideSpeed = av;
             slidePan = railXToPan(g.railX);
           }
-          recomputeSmoothNormals(g);
-          updateBoundingSphere(g);
-          g.posAttr.needsUpdate = true;
-          g.normAttr.needsUpdate = true;
+          if (!g.glbRoot && g.clothMesh.visible) {
+            recomputeSmoothNormals(g);
+            updateBoundingSphere(g);
+            g.posAttr.needsUpdate = true;
+            g.normAttr.needsUpdate = true;
+          }
         }
 
         if (maxSlideSpeed > 0.24) {
@@ -3448,12 +3810,12 @@
         enabled: false,
         blend: 0,
         azimuth: 0.34,
-        polar: 1.48,
-        radius: 3.15,
+        polar: 1.44,
+        radius: 3.40,
         targetAzimuth: 0.34,
-        targetPolar: 1.48,
-        targetRadius: 3.15,
-        targetCenter: new THREE.Vector3(RAIL_CENTER_X, (RAIL_Y + FLOOR_Y) * 0.5 + 0.08, 0),
+        targetPolar: 1.44,
+        targetRadius: 3.40,
+        targetCenter: new THREE.Vector3(RAIL_CENTER_X, (RAIL_Y + FLOOR_Y) * 0.5 + 0.24, 0),
       };
 
       const plateCamPos = new THREE.Vector3(0, 0, CAM_DIST);
@@ -3502,6 +3864,17 @@
 
         for (let gi = 0; gi < garments.length; gi++) {
           const g = garments[gi];
+          if (g.spec.mountType !== 'hanger') continue;
+          if (g.glbRoot) {
+            const dxG = g.railX - worldPt.x;
+            if (Math.abs(dxG) < 0.28) {
+              g.omegaZ -= velX * 0.12 * scale;
+              g.omegaY += velX * 0.18 * scale;
+              g.vx += velX * 0.09 * scale;
+              brushedAny = gi;
+            }
+            continue;
+          }
           const pos = g.pos;
           const vel = g.vel;
           const lift = 0.42 + 0.58 * g.matSpec.airLift;
@@ -3568,21 +3941,27 @@
           const g = garments[gi];
           drag.garmentIndex = gi;
 
-          const upperThresholdY = RAIL_Y - Math.max(0.28, g.spec.length * 0.36);
-          if (hit.object.userData.isHanger || hit.point.y >= upperThresholdY) {
-            drag.mode = 'hanger';
-            raycaster.ray.intersectPlane(railPlane, tmpHit);
-            drag.grabOffsetX = g.railX - tmpHit.x;
-            drag.targetRailX = g.railX;
-            foley.playHangerSlide(0.32, railXToPan(g.railX));
+          if (g.spec.mountType !== 'hanger') {
+            // Shelf & plinth pieces stay firmly seated; dragging background or piece in orbit mode orbits
+            drag.mode = orbit.enabled ? 'orbit' : 'none';
+            foley.playSelectTick(railXToPan(g.railX));
           } else {
-            drag.mode = 'cloth';
-            drag.clothAnchorVert = findNearestClothVertex(g, hit.point);
-            drag.clothWorldTarget.copy(hit.point);
-            const camDir = new THREE.Vector3();
-            camera.getWorldDirection(camDir);
-            drag.clothPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
-            foley.playFabricRustle(g.matSpec.foley, 0.45, railXToPan(g.railX));
+            const upperThresholdY = RAIL_Y - Math.max(0.28, g.spec.length * 0.36);
+            if (g.glbRoot || hit.object.userData.isHanger || hit.point.y >= upperThresholdY) {
+              drag.mode = 'hanger';
+              raycaster.ray.intersectPlane(railPlane, tmpHit);
+              drag.grabOffsetX = g.railX - tmpHit.x;
+              drag.targetRailX = g.railX;
+              foley.playHangerSlide(0.32, railXToPan(g.railX));
+            } else {
+              drag.mode = 'cloth';
+              drag.clothAnchorVert = findNearestClothVertex(g, hit.point);
+              drag.clothWorldTarget.copy(hit.point);
+              const camDir = new THREE.Vector3();
+              camera.getWorldDirection(camDir);
+              drag.clothPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
+              foley.playFabricRustle(g.matSpec.foley, 0.45, railXToPan(g.railX));
+            }
           }
         } else {
           drag.garmentIndex = -1;
@@ -3601,8 +3980,10 @@
 
         if (drag.mode === 'hanger' && drag.garmentIndex >= 0) {
           if (raycaster.ray.intersectPlane(railPlane, tmpHit)) {
-            const minForIdx = RAIL_X_MIN + RAIL_MARGIN + drag.garmentIndex * minSpacing;
-            const maxForIdx = RAIL_X_MAX - RAIL_MARGIN - (garments.length - 1 - drag.garmentIndex) * minSpacing;
+            const hList = garments.filter((item) => item.spec.mountType === 'hanger');
+            const hPos = hList.findIndex((item) => item.index === drag.garmentIndex);
+            const minForIdx = RAIL_X_MIN + RAIL_MARGIN + Math.max(0, hPos) * minSpacing;
+            const maxForIdx = RAIL_X_MAX - RAIL_MARGIN - Math.max(0, hList.length - 1 - Math.max(0, hPos)) * minSpacing;
             drag.targetRailX = Math.max(minForIdx, Math.min(maxForIdx, tmpHit.x + drag.grabOffsetX));
           }
         } else if (drag.mode === 'cloth' && drag.garmentIndex >= 0) {
@@ -3710,7 +4091,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn';
-        btn.textContent = { wool: 'Вовна', cotton: 'Бавовна', silk: 'Шовк', leather: 'Шкіра', cashmere: 'Кашемір' }[key];
+        btn.textContent = MATERIAL_SPECS[key].label;
         btn.addEventListener('click', () => {
           foley.unlock();
           setSelectedMaterial(key, true);
@@ -3727,7 +4108,7 @@
           btn.type = 'button';
           btn.className = 'swatch-btn';
           btn.title = g.spec.title;
-          btn.setAttribute('aria-label', `Обрати ${g.spec.title}`);
+          btn.setAttribute('aria-label', `Select ${g.spec.title}`);
           const dot = document.createElement('span');
           dot.className = 'swatch-dot';
           dot.style.background = g.spec.swatch;
@@ -3762,17 +4143,17 @@
 
         if (g.loadError) {
           btnWear.disabled = true;
-          btnWear.textContent = 'До дзеркала';
-          showDockStatus('Зображення недоступне.', { warn: true, retry: true });
+          btnWear.textContent = 'Wear in mirror';
+          showDockStatus('Image unavailable.', { warn: true, retry: true });
         } else if (!g.loaded) {
           btnWear.disabled = true;
-          btnWear.textContent = 'Завантаження…';
+          btnWear.textContent = 'Loading…';
           if (!wearFeedbackTimer) {
             hideDockStatus();
           }
         } else {
           btnWear.disabled = wearPending;
-          btnWear.textContent = wearPending ? 'До дзеркала…' : 'До дзеркала';
+          btnWear.textContent = wearPending ? 'Sending…' : 'Wear in mirror';
           if (!wearFeedbackTimer) {
             hideDockStatus();
           }
@@ -3785,7 +4166,9 @@
         const clamped = Math.max(0, Math.min(garments.length - 1, idx | 0));
         selectedIndex = clamped;
         const g = garments[clamped];
-        g.omegaY += reducedMotion ? 0.35 : 0.85;
+        if (g.spec.mountType === 'hanger') {
+          g.omegaY += reducedMotion ? 0.35 : 0.85;
+        }
         if (withAudio) foley.playSelectTick(railXToPan(g.railX));
         refreshHud();
         if (notifyParent) emitState();
@@ -3816,8 +4199,8 @@
         btnOrbit.setAttribute('aria-pressed', orbit.enabled ? 'true' : 'false');
         sModeEl.textContent = orbit.enabled ? '360° Studio' : 'Plate 1:1';
         hintTextEl.textContent = orbit.enabled
-          ? 'Проведіть по фону, щоб змінити ракурс'
-          : 'Потягніть за плечики, щоб пересунути річ';
+          ? 'Drag background to orbit 360°'
+          : 'Drag a hanger to slide or select a piece';
         foley.playLiftWhoosh(orbit.enabled ? 1 : -1, 0);
       }
 
@@ -3990,6 +4373,12 @@
         studioGroup.traverse((o) => {
           if (o.isMesh && o.geometry) o.geometry.dispose();
         });
+        shelfGroup.traverse((o) => {
+          if (o.isMesh && o.geometry) o.geometry.dispose();
+        });
+        plinthGroup.traverse((o) => {
+          if (o.isMesh && o.geometry) o.geometry.dispose();
+        });
         floorShadowGeo.dispose();
         wallShadowGeo.dispose();
         railOccluderGeo.dispose();
@@ -4001,6 +4390,7 @@
         hitProxyMat.dispose();
         placeholderMat.dispose();
         concreteMat.dispose();
+        shelfConcreteMat.dispose();
         oakMat.dispose();
         ceilingMat.dispose();
         steelRackMat.dispose();
@@ -4076,16 +4466,42 @@
         };
       }
 
+      function buildRack3DStateSnapshot() {
+        const glbItems = garments.map((g) => ({
+          id: g.spec.id,
+          category: g.spec.category,
+          mountType: g.spec.mountType,
+          triangles: g.glbMeta ? g.glbMeta.triangles : 0,
+          heightMeters: g.glbMeta ? g.glbMeta.heightMeters : Number(g.spec.length.toFixed(4)),
+          widthMeters: g.glbMeta ? g.glbMeta.widthMeters : Number(g.spec.width.toFixed(4)),
+          isGlb: Boolean(g.glbRoot),
+        }));
+        return {
+          glbLoadedCount: glbItems.filter((item) => item.isGlb).length,
+          glbItems,
+          fps: Number(smoothFps.toFixed(1)),
+          tier: 'tier1',
+        };
+      }
+
+      Object.defineProperty(window, '__RACK_3D_STATE__', {
+        configurable: true,
+        enumerable: true,
+        get: buildRack3DStateSnapshot,
+      });
+
       window.__RACK_DEBUG__ = {
         getStats() {
           const dbSize = new THREE.Vector2();
           renderer.getDrawingBufferSize(dbSize);
+          const state3D = buildRack3DStateSnapshot();
           return {
             tier: 'tier1',
             webglAvailable: true,
             fps: Number(smoothFps.toFixed(1)),
             frameMs: Number(smoothFrameMs.toFixed(2)),
             xpbdMs: Number(smoothXpbdMs.toFixed(2)),
+            glbLoadedCount: state3D.glbLoadedCount,
             vertices: totalVertices,
             constraints: totalConstraints,
             drawCalls: renderer.info.render.calls,
@@ -4101,17 +4517,26 @@
             hasUserModel,
             wearPending,
             specsVisible: !specsPanel.hidden,
+            shelfTopY: Number(SHELF_TOP_Y.toFixed(4)),
+            plinthTopY: Number(PLINTH_TOP_Y.toFixed(4)),
             garments: garments.map((g) => ({
               id: g.spec.id,
               title: g.spec.title,
+              category: g.spec.category,
+              mountType: g.spec.mountType,
               material: g.materialKey,
               loaded: g.loaded,
               loadError: g.loadError,
+              isGlb: Boolean(g.glbRoot),
+              triangles: g.glbMeta ? g.glbMeta.triangles : 0,
+              heightMeters: g.glbMeta ? g.glbMeta.heightMeters : Number(g.spec.length.toFixed(4)),
+              widthMeters: g.glbMeta ? g.glbMeta.widthMeters : Number(g.spec.width.toFixed(4)),
               isUserUpload: g.spec.isUserUpload,
               railX: Number(g.railX.toFixed(4)),
+              thetaX: Number(g.thetaX.toFixed(4)),
               thetaZ: Number(g.thetaZ.toFixed(4)),
-              verticalStrainPct: computeGarmentVerticalStrain(g).meanPct,
-              hasShadowCutout: Boolean(g.clothMesh.customDepthMaterial),
+              verticalStrainPct: g.spec.mountType === 'hanger' && !g.glbRoot ? computeGarmentVerticalStrain(g).meanPct : 0,
+              hasShadowCutout: Boolean(g.clothMesh.customDepthMaterial || g.glbRoot),
               boundingSphereRadius: g.geo.boundingSphere ? Number(g.geo.boundingSphere.radius.toFixed(4)) : 0,
             })),
             railCalibration: {

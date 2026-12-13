@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="uk">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <link rel="icon" href="data:," />
-<title>WARDROBE — 4D Interactive Rack</title>
+<title>WARDROBE — Overview</title>
 <style>
 :root {
   --milk: #F5F3ED;
@@ -334,11 +334,11 @@ input[type="range"]::-moz-range-thumb {
 <div class="stage" id="stage">
   <div class="film" id="film">
     <img class="room-bg" src="./assets/room-empty-rail.jpg" alt="WARDROBE Concrete Studio Room" />
-    <canvas class="gl-stage" id="gl" aria-label="Гардероб"></canvas>
-    <div class="fallback-rack" id="fallbackRack" aria-label="Речі в гардеробі">
+    <canvas class="gl-stage" id="gl" aria-label="Wardrobe"></canvas>
+    <div class="fallback-rack" id="fallbackRack" aria-label="Wardrobe pieces">
       <div class="fallback-scrim" id="fallbackScrim"></div>
     </div>
-    <div class="light-orb" id="lightOrb" data-label="Світло +25°" title="Перемістити світло"></div>
+    <div class="light-orb" id="lightOrb" data-label="Light +25°" title="Drag to move light"></div>
     <div class="grade"></div>
     <div class="grain"></div>
   </div>
@@ -347,15 +347,15 @@ input[type="range"]::-moz-range-thumb {
 <header class="hud-top">
   <div class="bar-group">
     <span class="brand-mark">WARDROBE</span>
-    <div class="seg" role="group" aria-label="Режим перегляду">
-      <button class="seg-btn active" type="button" id="bTier0" disabled aria-pressed="true">Огляд</button>
-      <button class="seg-btn" type="button" id="bSwitch3D" aria-pressed="false">Студія</button>
+    <div class="seg" role="group" aria-label="View mode">
+      <button class="seg-btn active" type="button" id="bTier0" disabled aria-pressed="true">Overview</button>
+      <button class="seg-btn" type="button" id="bSwitch3D" aria-pressed="false">3D Studio</button>
     </div>
   </div>
   <div class="bar-group">
-    <button class="top-btn on" type="button" id="bAudio" aria-pressed="true"><span class="dot"></span><span id="bAudioLbl">Звук</span></button>
+    <button class="top-btn on" type="button" id="bAudio" aria-pressed="true"><span class="dot"></span><span id="bAudioLbl">Sound</span></button>
     <button class="top-btn" type="button" id="bSpecs" aria-pressed="false">Specs</button>
-    <button class="top-btn top-close" type="button" id="bCloseRack" aria-label="Закрити гардероб">Закрити</button>
+    <button class="top-btn top-close" type="button" id="bCloseRack" aria-label="Close wardrobe">Close</button>
   </div>
 </header>
 
@@ -367,56 +367,63 @@ input[type="range"]::-moz-range-thumb {
 </aside>
 
 <section class="specimen" id="specimen" hidden aria-hidden="true" inert aria-live="polite">
-  <div class="sp-tag" id="spTag">Гардероб</div>
+  <div class="sp-tag" id="spTag">Wardrobe</div>
   <div class="sp-name" id="spName"></div>
   <div class="sp-meta" id="spMeta"></div>
   <div class="sp-hint">
-    <span class="sp-orb-tip">Перетягніть світло</span>
+    <span class="sp-orb-tip">Drag light</span>
     <span class="sp-actions">
-      <button class="btn btn-retry" type="button" id="spRetryBtn" hidden>Повторити</button>
-      <button class="btn btn-milk" type="button" id="spWearBtn">До дзеркала</button>
-      <button class="btn" type="button" id="spDockBtn">Повернути</button>
+      <button class="btn btn-retry" type="button" id="spRetryBtn" hidden>Retry</button>
+      <button class="btn btn-milk" type="button" id="spWearBtn">Wear in mirror</button>
+      <button class="btn" type="button" id="spDockBtn">Return</button>
     </span>
   </div>
 </section>
 
-<div class="hint-bar">Натисніть на річ, щоб роздивитися її ближче</div>
+<div class="hint-bar">Click a piece to inspect it up close</div>
 
-<footer class="dock" aria-label="Вибір речі">
+<footer class="dock" aria-label="Garment selection">
   <div class="dock-toast" id="dockToast" role="status" aria-live="polite" hidden></div>
   <div class="dock-row">
     <div class="dock-piece">
-      <div class="dock-title" id="dockTitle">Гардероб</div>
-      <div class="dock-sub" id="dockSub">Оберіть річ</div>
+      <div class="dock-title" id="dockTitle">Wardrobe</div>
+      <div class="dock-sub" id="dockSub">Select a piece</div>
     </div>
     <div class="dock-controls">
-      <button class="turn" type="button" id="prevPiece" aria-label="Попередня річ">‹</button>
-      <button class="turn" type="button" id="nextPiece" aria-label="Наступна річ">›</button>
+      <button class="turn" type="button" id="prevPiece" aria-label="Previous piece">‹</button>
+      <button class="turn" type="button" id="nextPiece" aria-label="Next piece">›</button>
       <details class="tuning">
-        <summary>Налаштування</summary>
+        <summary>Settings</summary>
         <div class="tuning-body">
-      <div class="mat-pills" id="matPills" role="group" aria-label="Тканина">
-        <button class="mat-pill" type="button" data-mat="wool" aria-pressed="false">Вовна</button>
-        <button class="mat-pill" type="button" data-mat="silk" aria-pressed="false">Шовк</button>
-        <button class="mat-pill" type="button" data-mat="cotton" aria-pressed="false">Бавовна</button>
-        <button class="mat-pill" type="button" data-mat="leather" aria-pressed="false">Шкіра</button>
-        <button class="mat-pill" type="button" data-mat="cashmere" aria-pressed="false">Кашемір</button>
+      <div class="mat-pills" id="matPills" role="group" aria-label="Fabric">
+        <button class="mat-pill" type="button" data-mat="wool" aria-pressed="false">Wool</button>
+        <button class="mat-pill" type="button" data-mat="silk" aria-pressed="false">Silk</button>
+        <button class="mat-pill" type="button" data-mat="cotton" aria-pressed="false">Cotton</button>
+        <button class="mat-pill" type="button" data-mat="leather" aria-pressed="false">Leather</button>
+        <button class="mat-pill" type="button" data-mat="cashmere" aria-pressed="false">Cashmere</button>
       </div>
       <div class="ctrl">
-        <label for="sLight">Світло</label>
-        <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Напрямок світла" />
+        <label for="sLight">Light</label>
+        <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Light direction" />
         <span class="val" id="vLight">+25°</span>
       </div>
         </div>
       </details>
-      <button class="btn btn-retry" type="button" id="dockRetryBtn" hidden>Повторити</button>
-      <button class="btn btn-milk" type="button" id="bWearDock">До дзеркала</button>
+      <button class="btn btn-retry" type="button" id="dockRetryBtn" hidden>Retry</button>
+      <button class="btn btn-milk" type="button" id="bWearDock">Wear in mirror</button>
     </div>
   </div>
 </footer>
 
 <script id="app-script" type="module">
-import { STUDIO_GARMENTS, resolveRackGarments, pieceOrigin } from './garment-catalog.js';
+import {
+  STUDIO_GARMENTS,
+  normalizeCategory,
+  getMountTypeForCategory,
+  getPhysicalDimensionsForCategory,
+  resolveRackGarments,
+  pieceOrigin
+} from './garment-catalog.js';
 import { createWardrobeFoley } from './wardrobe-foley.js';
 
 
@@ -578,9 +585,9 @@ function syncAvailabilityUI(idxOverride = null) {
   if (g) {
     $('dockTitle').textContent = g.title;
     $('dockSub').textContent = g.loadError
-      ? 'Зображення недоступне'
+      ? 'Image unavailable'
       : g.loading
-        ? 'Завантажуємо річ…'
+        ? 'Loading piece…'
         : pieceOrigin(g);
   }
 
@@ -608,7 +615,7 @@ function setMutedState(flag, shouldEmit = true) {
   sfx('setMuted', muted);
   $('bAudio').classList.toggle('on', !muted);
   $('bAudio').setAttribute('aria-pressed', String(!muted));
-  $('bAudioLbl').textContent = muted ? 'Тиша' : 'Звук';
+  $('bAudioLbl').textContent = muted ? 'Muted' : 'Sound';
   if (shouldEmit) emitState();
 }
 
@@ -665,21 +672,22 @@ function renderFallbackRack() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'fallback-piece' + (inspectedIndex === g.idx ? ' lifted' : inspectedIndex >= 0 ? ' dimmed' : '');
-    btn.setAttribute('aria-label', g.loadError ? `${g.title} (Недоступно)` : g.title);
+    btn.setAttribute('aria-label', g.loadError ? `${g.title} (Unavailable)` : g.title);
     const isLifted = inspectedIndex === g.idx;
     const xPct = (isLifted ? 50 : g.x * 100).toFixed(2);
-    const yPct = (isLifted ? Math.max(10, 50 - g.hNorm * 138 * 0.46) : RAIL_Y * 100).toFixed(2);
+    const dockY = g.mountType === 'shelf' ? (RAIL_Y - 0.014) : g.mountType === 'plinth' ? 0.84 : RAIL_Y;
+    const yPct = (isLifted ? Math.max(10, 50 - g.hNorm * 138 * 0.46) : dockY * 100).toFixed(2);
     const wPct = (g.wNorm * 100).toFixed(2);
     btn.style.left = `${xPct}%`;
     btn.style.top = `${yPct}%`;
     btn.style.width = `${wPct}%`;
     btn.style.zIndex = String(g.touch);
-    btn.style.transform = `translate(${(-g.hookU * 100).toFixed(1)}%, ${(-g.hookV * 100).toFixed(1)}%) scale(${isLifted ? 1.36 : 1})`;
+    btn.style.transform = `translate(${(-g.hookU * 100).toFixed(1)}%, ${(-g.hookV * 100).toFixed(1)}%) scale(${isLifted ? (g.mountType === 'hanger' ? 1.36 : 1.85) : 1})`;
 
     if (g.loadError) {
       const box = document.createElement('div');
       box.className = 'fallback-unavail';
-      box.textContent = 'Недоступно';
+      box.textContent = 'Unavailable';
       btn.appendChild(box);
       btn.addEventListener('click', e => {
         e.stopPropagation();
@@ -730,7 +738,7 @@ function setLight(rad, elev = lightElevation) {
   $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
   orb.style.left = `${(clamp(0.5 + lightPos[0] * 0.36, 0.06, 0.94) * 100).toFixed(2)}%`;
   orb.style.top = `${(clamp(0.42 - lightPos[1] * 0.48, 0.11, 0.78) * 100).toFixed(2)}%`;
-  orb.dataset.label = `Світло ${deg >= 0 ? '+' : ''}${deg}°`;
+  orb.dataset.label = `Light ${deg >= 0 ? '+' : ''}${deg}°`;
   if (fallbackActive) renderFallbackRack();
 }
 
@@ -860,7 +868,8 @@ function triggerSwipe() {
   sfx('unlock');
   if (inspectedIndex >= 0) inspectGarment(-1);
   if (!garments.length) return;
-  const g = garments[0];
+  const g = garments.find(item => item.mountType === 'hanger') || garments[0];
+  if (!g || g.mountType !== 'hanger') return;
   g.vx = 0.62;
   g.targetX = Math.min(RAIL_MAX - 0.12, g.x + 0.088);
   if (!reducedMotion) { g.swingVel -= 1.85; g.flutter = 1.25; }
@@ -1016,7 +1025,7 @@ window.addEventListener('message', ev => {
     if (msg.ok === false && msg.code !== 'cancelled') {
       const fallbackMsg = msg.code === 'slots_full'
         ? 'All 5 garment slots are full — remove one item in the mirror to add another.'
-        : 'Не вдалося додати річ. Спробуйте ще раз.';
+        : 'Could not add piece. Please try again.';
       showDockToast(typeof msg.message === 'string' && msg.message.trim() ? msg.message.trim() : fallbackMsg, 5000);
     }
   }
@@ -1588,8 +1597,9 @@ function preprocessGarmentImage(g, img) {
   }
   const shoulderSpan = shRight > shLeft + 24 ? (shRight - shLeft) : gw * 0.72;
 
-  // Composite canvas with 24px margin + hook headroom, also bounded <= 768px
-  const hookRise = clamp(Math.round(gh * 0.115), 44, 68);
+  const isHanger = g.mountType === 'hanger';
+  // Composite canvas with 24px margin (+ hook headroom only for hanger garments)
+  const hookRise = isHanger ? clamp(Math.round(gh * 0.115), 44, 68) : 0;
   const cw = clamp(gw + PAD * 2, 64, MAX_UPLOAD_DIM + PAD * 2);
   const ch = clamp(gh + hookRise + PAD * 2, 64, MAX_UPLOAD_DIM + hookRise + PAD * 2);
   const gx = PAD;
@@ -1606,7 +1616,9 @@ function preprocessGarmentImage(g, img) {
   const ctx = oc.getContext('2d', { willReadFrequently: true });
   if (!ctx) return false;
 
-  drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment);
+  if (isHanger) {
+    drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment);
+  }
   ctx.drawImage(srcC, minX, minY, gw, gh, gx, gy, gw, gh);
 
   const finalData = ctx.getImageData(0, 0, cw, ch).data;
@@ -1615,19 +1627,37 @@ function preprocessGarmentImage(g, img) {
 
   const compAspect = cw / ch;
   const bodyRatio = ch / Math.max(1, gh);
+  const dims = getPhysicalDimensionsForCategory(g.category);
+  // 1.85m steel rack spans 0.6213 of stage height => 0.3358 stage-height units per physical meter
+  const STAGE_UNITS_PER_METER = 0.6213 / 1.85;
   let hNorm;
-  if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.15 && g.heightRatio <= 0.72) {
-    hNorm = clamp(g.heightRatio * bodyRatio, 0.38, 0.62);
-  } else if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.72 && g.heightRatio < 2.2) {
-    hNorm = clamp(0.45 * g.heightRatio, 0.38, 0.62);
+  let wNorm;
+  if (!isHanger) {
+    // True real-world physical scale for headwear (<= 0.28m), accessories (<= 0.34m), footwear (<= 0.22m)
+    const maxHNorm = dims.maxHeight * STAGE_UNITS_PER_METER;
+    const targetHNorm = dims.targetHeight * STAGE_UNITS_PER_METER;
+    const maxWNorm = (dims.maxWidth * STAGE_UNITS_PER_METER) / STAGE_ASPECT;
+    hNorm = clamp(targetHNorm * bodyRatio, 0.048, maxHNorm);
+    wNorm = (hNorm * compAspect) / STAGE_ASPECT;
+    if (wNorm > maxWNorm) {
+      const shrink = maxWNorm / wNorm;
+      wNorm *= shrink;
+      hNorm *= shrink;
+    }
   } else {
-    hNorm = clamp((ch / 1080) * 0.86, 0.40, 0.58);
-  }
-  let wNorm = hNorm * compAspect / STAGE_ASPECT;
-  if (wNorm > 0.235) {
-    const shrink = 0.235 / wNorm;
-    wNorm *= shrink;
-    hNorm *= shrink;
+    if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.15 && g.heightRatio <= 0.72) {
+      hNorm = clamp(g.heightRatio * bodyRatio, 0.38, 0.62);
+    } else if (Number.isFinite(g.heightRatio) && g.heightRatio > 0.72 && g.heightRatio < 2.2) {
+      hNorm = clamp(0.45 * g.heightRatio, 0.38, 0.62);
+    } else {
+      hNorm = clamp((ch / 1080) * 0.86, 0.40, 0.58);
+    }
+    wNorm = hNorm * compAspect / STAGE_ASPECT;
+    if (wNorm > 0.235) {
+      const shrink = 0.235 / wNorm;
+      wNorm *= shrink;
+      hNorm *= shrink;
+    }
   }
 
   g.compositeCanvas = oc;
@@ -1635,8 +1665,8 @@ function preprocessGarmentImage(g, img) {
   g.texH = ch;
   g.wNorm = wNorm;
   g.hNorm = hNorm;
-  g.hookU = cx / cw;
-  g.hookV = (hookTipY + 4) / ch;
+  g.hookU = isHanger ? (cx / cw) : 0.5;
+  g.hookV = isHanger ? ((hookTipY + 4) / ch) : ((ch - PAD) / ch);
   g.aBuf = aBuf;
   return true;
 }
@@ -1649,14 +1679,22 @@ function buildGarmentRecord(spec, idx, count) {
   const preset = MATERIAL_PRESETS[matKey] || MATERIAL_PRESETS.wool;
   const pbr = spec.pbr || {};
   const phys = spec.physics || {};
+  const category = normalizeCategory(spec.category, `${spec.title || spec.name || ''} ${spec.id || ''}`);
+  const mountType = spec.mountType === 'hanger' || spec.mountType === 'shelf' || spec.mountType === 'plinth'
+    ? spec.mountType
+    : getMountTypeForCategory(category);
   const fallbackX = count <= 1 ? RAIL_CTR : RAIL_MIN + 0.028 + (idx / (count - 1)) * (RAIL_MAX - RAIL_MIN - 0.056);
-  const railX = clamp(Number.isFinite(spec.railNormX) ? spec.railNormX : fallbackX, RAIL_MIN, RAIL_MAX);
+  const railX = mountType === 'hanger'
+    ? clamp(Number.isFinite(spec.railNormX) ? spec.railNormX : fallbackX, RAIL_MIN, RAIL_MAX)
+    : RAIL_CTR;
 
   return {
     idx,
     id: String(spec.id || `garment-${idx}`),
     title: String(spec.title || spec.name || `Garment ${idx + 1}`),
     subtitle: String(spec.subtitle || spec.description || `${matKey} editorial piece`),
+    category,
+    mountType,
     material: matKey,
     matId: preset.matId,
     cutoutUrl: String(spec.cutoutUrl || ''),
@@ -1767,6 +1805,22 @@ function loadGarments(rawList, preferredSelectedId = null) {
   disposeGarmentTextures();
 
   garments = list.map((spec, i) => buildGarmentRecord(spec, i, list.length));
+  // Spread hanger items across the rail, and shelf/plinth items across their own centered spans
+  const byMount = { hanger: [], shelf: [], plinth: [] };
+  for (const g of garments) (byMount[g.mountType] || byMount.hanger).push(g);
+  byMount.hanger.forEach((g, idx) => {
+    const n = byMount.hanger.length;
+    const rx = n <= 1 ? RAIL_CTR : RAIL_MIN + 0.028 + (idx / (n - 1)) * (RAIL_MAX - RAIL_MIN - 0.056);
+    g.baseX = g.x = g.targetX = rx;
+  });
+  for (const group of [byMount.shelf, byMount.plinth]) {
+    const n = group.length;
+    const span = 0.14;
+    group.forEach((g, idx) => {
+      const rx = n <= 1 ? RAIL_CTR : RAIL_CTR + ((idx / (n - 1)) - 0.5) * span;
+      g.baseX = g.x = g.targetX = rx;
+    });
+  }
   texturesLoaded = 0;
 
   if (preferredSelectedId) {
@@ -1785,15 +1839,19 @@ function loadGarments(rawList, preferredSelectedId = null) {
 // =========================================================================
 const poseOf = g => {
   const t = g.inspect;
-  const scale = 1 + t * 0.36;
-  const iy = Math.max(0.09, 0.48 - g.hNorm * scale * 0.46);
+  const isHanger = g.mountType === 'hanger';
+  const scale = isHanger ? (1 + t * 0.36) : (1 + t * 1.45);
+  const dockY = g.mountType === 'shelf' ? (RAIL_Y - 0.012) : g.mountType === 'plinth' ? 0.855 : RAIL_Y;
+  const iy = isHanger
+    ? Math.max(0.09, 0.48 - g.hNorm * scale * 0.46)
+    : (0.50 + g.hNorm * scale * 0.42);
   const pScale = reducedMotion ? 0.25 : 1.0;
   return {
     ax: g.x + (0.50 - g.x) * t,
-    ay: RAIL_Y + (iy - RAIL_Y) * t,
+    ay: dockY + (iy - dockY) * t,
     scale,
     t,
-    yaw: ptr.x * (0.040 + t * 0.052) * pScale + g.swing * 0.16,
+    yaw: ptr.x * (0.040 + t * 0.052) * pScale + (isHanger ? g.swing * 0.16 : 0),
   };
 };
 
@@ -1932,6 +1990,22 @@ function stepPhysics(dt) {
 
   for (let i = 0; i < count; i++) {
     const g = garments[i], isD = dragged === i;
+    if (g.mountType !== 'hanger') {
+      g.vx = 0;
+      g.swing = 0;
+      g.swingVel = 0;
+      g.flutter = 0;
+      const insTarget = inspectedIndex === i ? 1 : 0;
+      if (reducedMotion) {
+        g.inspect += (insTarget - g.inspect) * Math.min(1, dt * 14);
+        g.inspectVel = 0;
+      } else {
+        g.inspectVel += ((insTarget - g.inspect) * 145 - g.inspectVel * 19.5) * dt;
+        g.inspect = clamp(g.inspect + g.inspectVel * dt, 0, 1.06);
+      }
+      g.dim += ((inspectedIndex >= 0 && inspectedIndex !== i ? 0.36 : 1) - g.dim) * Math.min(1, dt * 9);
+      continue;
+    }
     g.vx = (g.vx + (g.targetX - g.x) * (isD ? 180 : 28) * dt) * Math.exp(-(isD ? 15 : 5.4) * dt);
     g.x += g.vx * dt;
     if (!isD) g.targetX += (g.x - g.targetX) * Math.min(1, dt * 4.5);
@@ -1962,12 +2036,13 @@ function stepPhysics(dt) {
   }
 
   const now = performance.now();
+  const hangers = garments.filter(g => g.mountType === 'hanger');
   for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < count - 1; i++) {
-      const a = garments[i], b = garments[i + 1];
+    for (let i = 0; i < hangers.length - 1; i++) {
+      const a = hangers[i], b = hangers[i + 1];
       if (a.inspect > 0.25 || b.inspect > 0.25 || b.x - a.x >= minSep) continue;
       const pen = minSep - (b.x - a.x);
-      const aD = dragged === i, bD = dragged === i + 1;
+      const aD = dragged === a.idx, bD = dragged === b.idx;
       a.x = Math.max(RAIL_MIN, a.x - (bD ? pen : aD ? 0 : pen * 0.5));
       b.x = Math.min(RAIL_MAX, b.x + (aD ? pen : bD ? 0 : pen * 0.5));
       a.targetX = Math.min(a.targetX, a.x);
@@ -2171,8 +2246,12 @@ window.__RACK_DEBUG__ = {
     garments: garments.map(g => ({
       id: g.id,
       title: g.title,
+      category: g.category,
+      mountType: g.mountType,
       material: g.material,
       x: +g.x.toFixed(4),
+      wNorm: +g.wNorm.toFixed(4),
+      hNorm: +g.hNorm.toFixed(4),
       loaded: g.loaded,
       loadError: g.loadError,
       isUserUpload: g.isUserUpload,

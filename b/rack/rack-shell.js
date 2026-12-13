@@ -416,7 +416,7 @@
         var wearPromise =
           global.ui && typeof global.ui.wearFromRack === 'function'
             ? Promise.resolve(global.ui.wearFromRack(msg.garment, wearOptions))
-            : Promise.resolve({ ok: false, code: 'ui_unavailable', message: 'Дзеркало ще готується.' });
+            : Promise.resolve({ ok: false, code: 'ui_unavailable', message: 'Mirror is still preparing.' });
 
         wearPromise.then(
           function (res) {
@@ -444,7 +444,7 @@
                 token: activeNavToken,
                 ok: false,
                 code: (res && res.code) || 'wear_failed',
-                message: (res && res.message) || 'Не вдалося додати річ. Спробуйте ще раз.'
+                message: (res && res.message) || 'Could not add piece. Please try again.'
               });
             }
           },
@@ -459,7 +459,7 @@
               token: activeNavToken,
               ok: false,
               code: 'wear_failed',
-              message: (err && err.message) || 'Не вдалося додати річ. Спробуйте ще раз.'
+              message: (err && err.message) || 'Could not add piece. Please try again.'
             });
           }
         );
