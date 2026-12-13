@@ -149,6 +149,14 @@ body {
 }
 .film video[data-leg] { z-index: 1; }
 .film video[data-intro] { z-index: 4; }
+.film canvas[data-intro-canvas] {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block; z-index: 5;
+  pointer-events: none;
+  will-change: opacity;
+}
+.film canvas[data-intro-canvas][hidden] { display: none; }
 .film video[hidden] { display: none; }
 /* Safari can leave a native `display:none` video at metadata forever. iOS mounts only
  * one future room at a time with this attribute; keeping that one plane transparent but

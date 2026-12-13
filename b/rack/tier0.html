@@ -912,9 +912,9 @@ function triggerSwipe() {
   if (!garments.length) return;
   const g = garments.find(item => item.mountType === 'hanger') || garments[0];
   if (!g || g.mountType !== 'hanger') return;
-  g.vx = 0.62;
-  g.targetX = Math.min(RAIL_MAX - 0.12, g.x + 0.088);
-  if (!reducedMotion) { g.swingVel -= 1.85; g.flutter = 1.25; }
+  g.vx = 0.26;
+  g.targetX = Math.min(RAIL_MAX - 0.12, g.x + 0.055);
+  if (!reducedMotion) { g.swingVel -= 0.52; g.flutter = 0.55; }
   sfx('playHangerSlide', 0.85, panX(g.x));
   sfx('playFabricRustle', g.material, 0.72, panX(g.x));
   setTimeout(() => { garments.forEach(x => { x.targetX = x.baseX; }); }, 850);
@@ -1141,7 +1141,8 @@ void main(){
   vec2 vT = vec2(sin(v_yaw)*.022 + u_ptr.x*.008, u_ptr.y*.006);
   vec2 uv = clamp(v_uv + vT*(clamp(v_blg*.65 + bL*.35,0.,1.) - .5)*(.65 + u_ins*.5), vec2(.002), vec2(.998));
   vec4 tx = texture(u_tex, uv);
-  if (tx.a < .02) discard;
+  float aaA = smoothstep(.06, .44, tx.a);
+  if (aaA < .004) discard;
   vec3 alb = clamp(tx.rgb/max(tx.a,.001), 0., 1.);
   vec2 st = 1.7 / u_ts; float s[9]; int k=0;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
@@ -1179,7 +1180,7 @@ void main(){
   lit = lit*mix(.88, 1., smoothstep(.04,.16,uv.y)) + u_shn*fres*u_ins*.11*edgeM;
   lit /= (vec3(1.) + lit*.16);
   vec3 col = lit * u_dim;
-  o = vec4(col*tx.a, tx.a);
+  o = vec4(col*aaA, aaA);
 }`;
 
 const FS_S = `#version 300 es
@@ -1294,6 +1295,11 @@ function uploadGarmentTexture(g) {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+  if (anisoExt) {
+    const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+    gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+  }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   g.tex = tex;
@@ -1648,9 +1654,9 @@ function preprocessGarmentImage(g, img) {
   const gy = PAD + hookRise;
   const cx = gx + collarLocalX;
   const hookTipY = PAD + 9;
-  const neckY = gy + (isStrapGarment ? Math.round(gh * 0.045) : Math.round(gh * 0.015));
-  const shoulderHalfW = clamp(shoulderSpan * (isStrapGarment ? 0.44 : 0.37), 42, gw * 0.44);
-  const shoulderDrop = clamp(Math.round(gh * (isStrapGarment ? 0.055 : 0.072)), 18, 40);
+  const neckY = gy + (isStrapGarment ? -2 : Math.round(gh * 0.024));
+  const shoulderHalfW = clamp(shoulderSpan * (isStrapGarment ? 0.44 : 0.31), 36, gw * (isStrapGarment ? 0.45 : 0.34));
+  const shoulderDrop = clamp(Math.round(gh * (isStrapGarment ? 0.010 : 0.088)), isStrapGarment ? 4 : 24, isStrapGarment ? 8 : 44);
 
   const oc = document.createElement('canvas');
   oc.width = cw;
@@ -1976,8 +1982,8 @@ canvas.addEventListener('pointermove', e => {
 
   if (inspectedIndex === pDown.idx) {
     if (!reducedMotion) {
-      g.swingVel += (dx / dt) * 0.45;
-      g.flutter = Math.min(1.2, g.flutter + Math.abs(dx) * 8);
+      g.swingVel += clamp((dx / dt) * 0.16, -0.8, 0.8);
+      g.flutter = Math.min(0.65, g.flutter + Math.abs(dx) * 4);
     }
     if (Math.abs(dx) > 0.008 && now - tRustle > 180) {
       tRustle = now;
@@ -1991,8 +1997,8 @@ canvas.addEventListener('pointermove', e => {
     g.targetX = des;
     g.vx = spd * 0.45;
     if (!reducedMotion) {
-      g.swingVel -= clamp(spd * 2.4, -3.5, 3.5) * dt * 5.2;
-      g.flutter = Math.min(1.3, g.flutter + Math.abs(dx) * 16);
+      g.swingVel -= clamp(spd * 0.95, -1.1, 1.1) * dt * 2.6;
+      g.flutter = Math.min(0.65, g.flutter + Math.abs(dx) * 6);
     }
     if (Math.abs(spd) > 0.06 && now - tSlide > 105) {
       tSlide = now;
@@ -2055,19 +2061,19 @@ function stepPhysics(dt) {
     g.vx = (g.vx + (g.targetX - g.x) * (isD ? 180 : 28) * dt) * Math.exp(-(isD ? 15 : 5.4) * dt);
     g.x += g.vx * dt;
     if (!isD) g.targetX += (g.x - g.targetX) * Math.min(1, dt * 4.5);
-    if (g.x < RAIL_MIN) { g.x = g.targetX = RAIL_MIN; g.vx = Math.abs(g.vx) * 0.35; g.swingVel += 0.55; }
-    if (g.x > RAIL_MAX) { g.x = g.targetX = RAIL_MAX; g.vx = -Math.abs(g.vx) * 0.35; g.swingVel -= 0.55; }
+    if (g.x < RAIL_MIN) { g.x = g.targetX = RAIL_MIN; g.vx = Math.abs(g.vx) * 0.22; g.swingVel += 0.16; }
+    if (g.x > RAIL_MAX) { g.x = g.targetX = RAIL_MAX; g.vx = -Math.abs(g.vx) * 0.22; g.swingVel -= 0.16; }
 
-    const stiff = 24 * g.stiffness;
-    const damp = 3.6 * g.damping;
+    const stiff = 28 * g.stiffness;
+    const damp = 5.4 * g.damping;
     if (reducedMotion) {
       g.swing *= Math.exp(-12 * dt);
       g.swingVel = 0;
       g.flutter = 0;
     } else {
-      g.swingVel += (-stiff * g.swing - damp * g.swingVel - g.vx * 3.8) * dt;
-      g.swing = clamp(g.swing + g.swingVel * dt, -0.42, 0.42);
-      g.flutter = Math.max(0, g.flutter - dt * 1.45);
+      g.swingVel += (-stiff * g.swing - damp * g.swingVel - g.vx * 1.45) * dt;
+      g.swing = clamp(g.swing + g.swingVel * dt, -0.14, 0.14);
+      g.flutter = Math.max(0, g.flutter - dt * 1.85);
     }
 
     const insTarget = inspectedIndex === i ? 1 : 0;
@@ -2099,9 +2105,9 @@ function stepPhysics(dt) {
         if (!aD) a.vx -= imp * 0.45;
         if (!bD) b.vx += imp * 0.85;
         if (!reducedMotion) {
-          a.swingVel += imp * 2.2;
-          b.swingVel -= imp * 3.1;
-          b.flutter = Math.min(1.3, b.flutter + imp * 3.2);
+          a.swingVel += imp * 0.85;
+          b.swingVel -= imp * 1.15;
+          b.flutter = Math.min(0.65, b.flutter + imp * 1.4);
         }
         if (rv > 0.055 && now - tClack > 95) {
           tClack = now;

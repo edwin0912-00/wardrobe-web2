@@ -60,6 +60,7 @@
          lines, the mirror rectangles and ui.js are untouched by its arrival. It sits inside
          .film so it is cropped and scaled exactly like the footage it hands over to. -->
     <video data-intro data-src="assets/intro.mp4?v=media-20260804-1" poster="assets/intro-poster.jpg?v=media-20260804-1" muted playsinline preload="auto" aria-hidden="true"></video>
+    <canvas class="intro-canvas" data-intro-canvas aria-hidden="true" hidden></canvas>
 
     <video data-leg="0" data-src="assets/seg1.mp4?v=seg1-d-20260730" muted playsinline preload="auto" aria-hidden="true"></video>
     <video data-leg="1" data-src="assets/seg2.mp4?v=media-20260804-1" muted playsinline preload="auto" aria-hidden="true" hidden></video>
@@ -180,6 +181,7 @@
 <script src="../screen-surface-math.js"></script>
 <script src="../screen-surfaces.js"></script>
 <script src="pipeline-deck.js?v=20261213-n1"></script>
+<script src="intro-sequence.js?v=20261213-1"></script>
 <script src="../engine.js"></script>
 <script src="../client-observer.js"></script>
 <script src="../test-audit-client.js"></script>
@@ -691,7 +693,9 @@
       });
     }
     var introVideo = document.querySelector('[data-intro]');
+    var introCanvas = document.querySelector('[data-intro-canvas]');
     var filmEl = document.querySelector('[data-film]');
+    var introSequence = null;
     if (introVideo && filmEl) {
       /* `loadeddata` can arrive before Safari has composited a frame.  Keep the
          poster until a seek/play has actually produced one; otherwise iPhone shows
@@ -699,6 +703,23 @@
       var revealIntroFrame = function () {
         filmEl.removeAttribute('data-intro-pending');
       };
+      if (introCanvas && window.WardrobeIntroSequence) {
+        introSequence = window.WardrobeIntroSequence.create({
+          canvas: introCanvas,
+          url: 'assets/intro-seq.bin?v=media-20261213-1',
+          onReady: function () {
+            revealIntroFrame();
+            if (introVideo) {
+              introVideo.hidden = true;
+              introVideo.style.opacity = '0';
+            }
+          }
+        });
+        window.introSequence = introSequence;
+        window.addEventListener('resize', function () {
+          if (introSequence) introSequence.resize();
+        }, { passive: true });
+      }
       introVideo.addEventListener('seeked', revealIntroFrame, { once: true });
       introVideo.addEventListener('timeupdate', revealIntroFrame, { once: true });
       if (IOS_MEDIA) {
@@ -771,6 +792,7 @@
        *                off to a calm room with no rails or garments in frame. Re-check both
        *                numbers if the master swaps again — they are fitted to THIS table. */
       intro: { screens: 1.8, handoverAt: 0.94, fadeFrom: 0.98 },
+      introSequence: introSequence,
       /* ROOM SEAMS ARE HARD CUTS, NOT DISSOLVES.
        *
        * The four generated masters are near-identical rooms but their endpoint pixels are

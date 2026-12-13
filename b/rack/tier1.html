@@ -2645,7 +2645,8 @@
 
         const meshMat = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
-          alphaTest: ALPHA_TEST_THRESHOLD,
+          alphaTest: 0.04,
+          alphaToCoverage: true,
           side: THREE.DoubleSide,
           roughness: matSpec.roughness,
           metalness: matSpec.metalness,
@@ -2853,7 +2854,7 @@
           if (g.spec.mountType === 'hanger' && Number.isFinite(processed.topBandRatio) && g.hangerGroup) {
             const desiredHangerW = Math.max(0.26, Math.min(0.45, g.spec.width * Math.max(0.55, Math.min(0.95, processed.topBandRatio)) * 0.92));
             const baseW = Math.max(0.26, g.spec.hangerWidth || 0.41);
-            const hangerScaleX = Math.max(0.72, Math.min(1.12, desiredHangerW / baseW));
+            const hangerScaleX = Math.max(0.68, Math.min(0.94, desiredHangerW / baseW));
             g.hangerGroup.scale.x = hangerScaleX;
           }
           rebuildGarmentRestShape(g);
@@ -3504,16 +3505,16 @@
             }
 
             const ax = (g.vx - g.prevVx) * invSubDt;
-            const clampedAx = Math.max(-22, Math.min(22, ax));
+            const clampedAx = Math.max(-14, Math.min(14, ax));
 
             const inertia = 0.72 + 0.28 * g.matSpec.massKg;
-            const alphaZ = (-26.0 * g.thetaZ - 3.3 * dampBoost * g.omegaZ - clampedAx * 0.26) / inertia;
+            const alphaZ = (-30.0 * g.thetaZ - 5.2 * dampBoost * g.omegaZ - clampedAx * 0.12) / inertia;
             g.omegaZ += alphaZ * subDt;
-            g.thetaZ = Math.max(-0.50, Math.min(0.50, g.thetaZ + g.omegaZ * subDt));
+            g.thetaZ = Math.max(-0.14, Math.min(0.14, g.thetaZ + g.omegaZ * subDt));
 
-            const alphaX = (-22.0 * g.thetaX - 3.1 * dampBoost * g.omegaX) / inertia;
+            const alphaX = (-26.0 * g.thetaX - 4.8 * dampBoost * g.omegaX) / inertia;
             g.omegaX += alphaX * subDt;
-            g.thetaX = Math.max(-0.46, Math.min(0.46, g.thetaX + g.omegaX * subDt));
+            g.thetaX = Math.max(-0.12, Math.min(0.12, g.thetaX + g.omegaX * subDt));
 
             g.targetYaw = (i === selectedIndex ? 0.10 : g.spec.restYaw);
             const alphaY = (-10.5 * (g.thetaY - g.targetYaw) - 2.7 * dampBoost * g.omegaY) / inertia;
@@ -3554,11 +3555,11 @@
                   if (!dragA) a.vx -= impulse / mA;
                   if (!dragB) b.vx += impulse / mB;
 
-                  const swingKick = Math.min(1.5, relV * 0.82);
-                  a.omegaZ += swingKick * 0.52;
-                  b.omegaZ -= swingKick * 0.70;
-                  a.omegaY -= swingKick * 0.60;
-                  b.omegaY += swingKick * 0.72;
+                  const swingKick = Math.min(0.55, relV * 0.38);
+                  a.omegaZ += swingKick * 0.32;
+                  b.omegaZ -= swingKick * 0.44;
+                  a.omegaY -= swingKick * 0.30;
+                  b.omegaY += swingKick * 0.38;
 
                   if (pass === 0 && relV > 0.16) {
                     foley.playHangerClack(Math.min(1, relV * 0.42), railXToPan(0.5 * (a.railX + b.railX)));

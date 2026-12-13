@@ -6,7 +6,7 @@
  * stays in the film: while the left side asks, the right side can still hold the orb. */
 @media (max-width: 767px) and (orientation: portrait) {
   /* The portrait textile can fill the opening. The measured room videos keep their own frame. */
-  .film video[data-intro], .film[data-intro-pending="1"]::before {
+  .film video[data-intro], .film canvas[data-intro-canvas], .film[data-intro-pending="1"]::before {
     top: 50%; bottom: auto; height: 100vh; height: 100dvh; translate: 0 -50%;
   }
   .film[data-intro-pending="1"]::before {

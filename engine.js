@@ -289,6 +289,7 @@
      *               room would be revealed before it had started moving.
      */
     var intro = config.intro || null;
+    var introSequence = config.introSequence || null;
     var introEl = document.querySelector('[data-intro]');
     if (intro && !introEl) intro = null;          // configured but absent: carry on without
     /* Do not remove the textile safety frame until room one has produced a meaningful
@@ -400,6 +401,7 @@
       }
       film.style.width = Math.round(w) + 'px';
       film.style.height = Math.round(h) + 'px';
+      if (introSequence && typeof introSequence.resize === 'function') introSequence.resize();
       /* Published so stage-space layers can place themselves against the PICTURE instead of
        * against the viewport. The film is centred and letterboxed, so a sibling that anchors
        * to the bottom of the stage lands in the black band below the footage rather than low
@@ -548,8 +550,28 @@
     function seekTo(v, t, force) {
       if (t === null) return;
       /* Seeking costs real work. Below roughly a third of a frame the viewer cannot
-       * tell, so skip it and let the decoder breathe. */
-      if (force || Math.abs(v.currentTime - t) > 0.012) v.currentTime = t;
+       * tell, so skip it and let the decoder breathe. When a previous seek is still
+       * decoding (common on iOS Safari / inter-frame H.264), coalesce onto the latest
+       * wanted timestamp and flush on `seeked` instead of cancelling in-flight decodes
+       * every animation frame. */
+      if (!force && Math.abs(v.currentTime - t) <= 0.012) return;
+      if (!force && v.seeking && typeof v.addEventListener === 'function') {
+        v._wardrobePendingSeek = t;
+        if (!v._wardrobeSeekWired) {
+          v._wardrobeSeekWired = true;
+          v.addEventListener('seeked', function onSeekedFlush() {
+            v._wardrobeSeekWired = false;
+            var next = v._wardrobePendingSeek;
+            v._wardrobePendingSeek = null;
+            if (typeof next === 'number' && isFinite(next) && Math.abs(v.currentTime - next) > 0.012) {
+              v.currentTime = next;
+            }
+          }, { once: true });
+        }
+        return;
+      }
+      v._wardrobePendingSeek = null;
+      v.currentTime = t;
     }
 
     function write(p, force) {
@@ -560,16 +582,25 @@
       /* ---- the intro, scrubbed and dissolving ----------------------------------
        * Painted above the rooms so it hides them until it fades. Once gone it is taken out
        * of the compositor entirely rather than left at opacity 0 — a full-frame transparent
-       * layer still costs a blend on every frame of the rest of the journey. */
+       * layer still costs a blend on every frame of the rest of the journey.
+       * When the 24fps WebP canvas frame sequence is ready, it owns the intro pixels so
+       * scroll scrubbing never blocks on H.264 decoder seeks; the video stays as fallback. */
       if (intro) {
         var ist = introState(p);
-        if (ist.gone && firstLegPainted) {
+        var introGone = ist.gone && firstLegPainted;
+        var introOpacity = ist.gone ? 1 : ist.opacity;
+        var seqHandled = introSequence && typeof introSequence.render === 'function'
+          ? introSequence.render(ist.u, introOpacity, introGone)
+          : false;
+        if (seqHandled) {
+          if (!introEl.hidden) { introEl.hidden = true; introEl.style.opacity = '0'; }
+        } else if (introGone) {
           if (!introEl.hidden) { introEl.hidden = true; introEl.style.opacity = '0'; }
         } else {
           if (introEl.hidden) introEl.hidden = false;
           /* Once its own timeline is over, keep the final textile frame opaque only
            * while Safari is still preparing room one's first painted frame. */
-          introEl.style.opacity = (ist.gone ? 1 : ist.opacity).toFixed(4);
+          introEl.style.opacity = introOpacity.toFixed(4);
           introEl.style.zIndex = '4';
           var id = introEl.duration;
           if (id && isFinite(id)) seekTo(introEl, Math.min(id - 0.001, ist.u * (id - 0.001)), force);
