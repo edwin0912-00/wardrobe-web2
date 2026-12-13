@@ -77,7 +77,7 @@ export const MATERIAL_PROFILES = Object.freeze({
 export const STUDIO_GARMENTS = Object.freeze([
   Object.freeze({
     id: 'blazer',
-    title: 'Double-Breasted Wool Coat',
+    title: 'Двобортне вовняне пальто',
     subtitle: 'Taupe brushed wool · tailored drape',
     material: 'wool',
     cutoutUrl: './assets/studio-blazer.png',
@@ -93,7 +93,7 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'dress',
-    title: 'Obsidian Silk Slip Dress',
+    title: 'Чорна шовкова сукня',
     subtitle: 'Liquid bias-cut silk · soft sheen',
     material: 'silk',
     cutoutUrl: './assets/studio-dress.png',
@@ -109,7 +109,7 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'overshirt',
-    title: 'Raw-Milk Poplin Overshirt',
+    title: 'Сорочка з попліну',
     subtitle: 'Crisp organic cotton · clean fold',
     material: 'cotton',
     cutoutUrl: './assets/studio-overshirt.png',
@@ -125,7 +125,7 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'jacket',
-    title: 'Espresso Calfskin Jacket',
+    title: 'Шкіряна куртка',
     subtitle: 'Full-grain matte leather · structured',
     material: 'leather',
     cutoutUrl: './assets/studio-jacket.png',
@@ -141,7 +141,7 @@ export const STUDIO_GARMENTS = Object.freeze([
   }),
   Object.freeze({
     id: 'knit',
-    title: 'Graphite Cashmere Knit',
+    title: 'Кашеміровий джемпер',
     subtitle: 'Heavy brushed cashmere · plush sway',
     material: 'cashmere',
     cutoutUrl: './assets/studio-knit.png',
@@ -187,6 +187,11 @@ export function planLiveReferenceCells(count, width = 1024, height = 1024) {
       height: cellHeight
     };
   });
+}
+
+export function pieceOrigin(g) {
+  if (g.sourceKind === 'saved-profile' || g.sourceKind === 'saved-look') return 'З ваших образів';
+  return g.isUserUpload ? 'Ваша річ' : 'Студійна колекція';
 }
 
 export function inferGarmentProfile(raw) {
@@ -301,7 +306,7 @@ export function normalizeUserGarments(rawItems) {
     const title =
       typeof raw.title === 'string' && raw.title.trim()
         ? raw.title.trim()
-        : `Your garment ${normalized.length + 1}`;
+        : `Ваша річ ${normalized.length + 1}`;
 
     const inferred = inferGarmentProfile(raw);
     const matProfile = MATERIAL_PROFILES[inferred.material] || MATERIAL_PROFILES.cotton;

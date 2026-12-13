@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="uk">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -772,43 +772,44 @@
       .light-val { font-size: 8.5px; min-width: 24px; }
     }
   </style>
+<link rel="stylesheet" href="./rack-ui.css">
 </head>
 <body>
   <div class="stage" id="stage">
     <div class="film" id="film" data-orbit="0">
       <img class="plate" id="plate" src="./assets/room-empty-rail.jpg" alt="WARDROBE concrete studio with empty rail" />
-      <canvas id="gl" aria-label="Interactive 3D cloth garment rack"></canvas>
+      <canvas id="gl" aria-label="Гардероб у студії"></canvas>
       <div class="grade" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
     </div>
   </div>
 
-  <div class="ctx-banner" id="ctxBanner" hidden>Restoring 3D studio context…</div>
+  <div class="ctx-banner" id="ctxBanner" hidden>Відновлюємо студію…</div>
 
   <section class="fallback-card" id="fallbackCard" role="alertdialog" aria-labelledby="fbTitle" hidden>
-    <div class="fallback-card__kicker">WARDROBE · 4D RACK</div>
-    <h2 class="fallback-card__title" id="fbTitle">3D Cloth unavailable on this GPU</h2>
-    <p class="fallback-card__body" id="fbBody">WebGL could not initialize real-time 3D cloth on this device. Switch to the lightweight 2.5D Instant rack or return to the mirror.</p>
+    <div class="fallback-card__kicker">WARDROBE</div>
+    <h2 class="fallback-card__title" id="fbTitle">Студія тимчасово недоступна</h2>
+    <p class="fallback-card__body" id="fbBody">Перейдіть до огляду речей або поверніться до дзеркала.</p>
     <div class="fallback-card__actions">
-      <button type="button" class="cta-wear" id="fbSwitch25D">Switch to 2.5D Instant</button>
-      <button type="button" class="btn" id="fbClose">Close</button>
+      <button type="button" class="cta-wear" id="fbSwitch25D">До огляду</button>
+      <button type="button" class="btn" id="fbClose">Закрити</button>
     </div>
   </section>
 
   <div class="hud">
     <header class="hud-top">
       <div class="bar-group">
-        <span class="brand-mark">WARDROBE · 4D RACK</span>
-        <div class="seg" role="group" aria-label="Rack rendering mode">
-          <button type="button" class="seg__btn" id="btnTier0" aria-pressed="false">2.5D Instant</button>
-          <button type="button" class="seg__btn is-active" id="btnTier1" aria-pressed="true">3D Cloth</button>
+        <span class="brand-mark">WARDROBE</span>
+        <div class="seg" role="group" aria-label="Режим перегляду">
+          <button type="button" class="seg__btn" id="btnTier0" aria-pressed="false">Огляд</button>
+          <button type="button" class="seg__btn is-active" id="btnTier1" disabled aria-pressed="true">Студія</button>
         </div>
       </div>
 
       <div class="bar-group">
-        <button type="button" class="top-btn is-active" id="btnAudio" aria-pressed="true"><span class="dot" aria-hidden="true"></span><span id="audioLabel">Audio</span></button>
+        <button type="button" class="top-btn is-active" id="btnAudio" aria-pressed="true"><span class="dot" aria-hidden="true"></span><span id="audioLabel">Звук</span></button>
         <button type="button" class="top-btn" id="btnSpecs" aria-pressed="false">Specs</button>
-        <button type="button" class="top-btn top-btn--close" id="btnClose" aria-label="Close rack">Close</button>
+        <button type="button" class="top-btn top-btn--close" id="btnClose" aria-label="Закрити гардероб">Закрити</button>
 
         <aside class="specs-panel" id="specsPanel" hidden aria-label="Engine diagnostics">
           <span class="specs-k">FPS</span><span class="specs-v" id="sFps">--</span>
@@ -823,46 +824,47 @@
     </header>
 
     <footer class="hud-bottom" id="hudBottom">
-      <div class="hint" id="hintText">Drag shoulders to slide · Swipe fabric to ripple · Tap garment to focus</div>
+      <div class="hint" id="hintText">Потягніть за плечики, щоб пересунути річ</div>
       <div class="dock" id="dock">
         <div class="dock-status" id="dockStatus" role="status" aria-live="polite" hidden>
           <span id="dockStatusText"></span>
-          <button type="button" class="btn-retry" id="btnRetryCutout" hidden>Retry</button>
+          <button type="button" class="btn-retry" id="btnRetryCutout" hidden>Повторити</button>
         </div>
 
         <div class="dock-row">
           <div class="garment-head">
             <div class="garment-meta">
-              <div class="garment-title" id="gTitle">Double-Breasted Wool Coat</div>
-              <div class="garment-sub" id="gSub">Taupe brushed wool · tailored drape</div>
+              <div class="garment-title" id="gTitle">Гардероб</div>
+              <div class="garment-sub" id="gSub">Оберіть річ</div>
             </div>
-            <div class="swatch-strip" id="swatchStrip" role="group" aria-label="Select garment"></div>
+            <div class="swatch-strip" id="swatchStrip" role="group" aria-label="Вибір речі"></div>
           </div>
-          <button type="button" class="cta-wear" id="btnWear">Wear in mirror →</button>
+          <button type="button" class="btn" id="btnOrbit" aria-pressed="false">Огляд 360°</button>
+          <details class="tuning">
+            <summary>Налаштування</summary>
+            <div class="tuning-body">
+              <div class="dock-group" id="materialButtons" role="group" aria-label="Тканина"></div>
+              <div class="light-ctrl">
+                <label for="lightRange">Світло</label>
+                <input id="lightRange" type="range" min="-75" max="75" step="1" value="28" aria-label="Напрямок світла" />
+                <span class="light-val" id="lightVal">+28°</span>
+              </div>
+              <button type="button" class="btn" id="btnGust">Подих вітру</button>
+              <button type="button" class="btn" id="btnReset">Скинути</button>
+            </div>
+          </details>
+          <button type="button" class="cta-wear" id="btnWear">До дзеркала</button>
         </div>
 
-        <div class="dock-row dock-row--controls">
-          <div class="dock-group" id="materialButtons" role="group" aria-label="Material feel"></div>
-
-          <div class="dock-group actions-group" role="group" aria-label="Studio controls">
-            <button type="button" class="btn" id="btnOrbit" aria-pressed="false">360° Orbit</button>
-            <button type="button" class="btn" id="btnGust">Air Gust</button>
-            <button type="button" class="btn" id="btnReset">Reset</button>
-            <div class="light-ctrl" title="Window light angle">
-              <label for="lightRange">Light</label>
-              <input id="lightRange" type="range" min="-75" max="75" step="1" value="28" aria-label="Window Light" />
-              <span class="light-val" id="lightVal">+28°</span>
-            </div>
-          </div>
-        </div>
       </div>
     </footer>
   </div>
 
   <script type="module">
     import * as THREE from 'three';
-    import { STUDIO_GARMENTS, MATERIAL_PROFILES, resolveRackGarments } from './garment-catalog.js';
+    import { STUDIO_GARMENTS, MATERIAL_PROFILES, resolveRackGarments, pieceOrigin } from './garment-catalog.js';
     import { createWardrobeFoley } from './wardrobe-foley.js';
+
 
     // =========================================================================
     // 0. EARLY NAVIGATION, HANDSHAKE & STRICT POSTMESSAGE PROTOCOL (BEFORE WEBGL)
@@ -963,7 +965,7 @@
 
     function syncAudioButton() {
       const muted = foley.isMuted();
-      if (audioLabelEl) audioLabelEl.textContent = muted ? 'Muted' : 'Audio';
+      if (audioLabelEl) audioLabelEl.textContent = muted ? 'Тиша' : 'Звук';
       btnAudio.classList.toggle('is-active', !muted);
       btnAudio.setAttribute('aria-pressed', !muted ? 'true' : 'false');
     }
@@ -989,7 +991,7 @@
           if (!disposed) {
             const g = garments[selectedIndex];
             if (g && g.loadError) {
-              showDockStatus('Image unavailable for this garment.', { warn: true, retry: true });
+              showDockStatus('Зображення недоступне.', { warn: true, retry: true });
             } else {
               dockStatusEl.hidden = true;
             }
@@ -1030,16 +1032,16 @@
       const g = garments[selectedIndex] || garments[0];
       if (!g) return false;
       if (g.loadError) {
-        showDockStatus('Image unavailable · Retry before trying on.', { warn: true, retry: true });
+        showDockStatus('Завантажте зображення ще раз.', { warn: true, retry: true });
         return false;
       }
       if (!g.loaded) {
-        showDockStatus('Loading garment texture…', { warn: false, retry: false });
+        showDockStatus('Завантажуємо річ…', { warn: false, retry: false });
         return false;
       }
       wearPending = true;
       btnWear.disabled = true;
-      btnWear.textContent = 'Opening mirror…';
+      btnWear.textContent = 'До дзеркала…';
       foley.unlock();
       foley.playLiftWhoosh(1, 0);
 
@@ -1063,7 +1065,7 @@
           if (typeof refreshHudRef === 'function') refreshHudRef();
           else {
             btnWear.disabled = false;
-            btnWear.textContent = 'Wear in mirror →';
+            btnWear.textContent = 'До дзеркала';
           }
         }
       }, window.parent && window.parent !== window ? 8000 : 400);
@@ -1112,7 +1114,12 @@
       foley.playSelectTick(0.15);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') emitClose();
+      if (e.key !== 'Escape') return;
+      const tuning = document.querySelector('.tuning[open]');
+      if (tuning) {
+        tuning.open = false;
+        tuning.querySelector('summary').focus();
+      } else emitClose();
     });
 
     // Strict origin + source + navToken message handler registered BEFORE WebGL init
@@ -1134,7 +1141,7 @@
           refreshHudRef();
         } else {
           btnWear.disabled = false;
-          btnWear.textContent = 'Wear in mirror →';
+          btnWear.textContent = 'До дзеркала';
         }
         if (msg.ok === false && msg.code !== 'cancelled') {
           const text = (typeof msg.message === 'string' && msg.message.trim())
@@ -1148,6 +1155,7 @@
     });
 
     syncAudioButton();
+    btnSpecs.hidden = !debugParam;
     setSpecsVisible(debugParam);
 
     // Signal ready to rack-shell BEFORE attempting WebGLRenderer creation
@@ -1159,7 +1167,7 @@
       hudBottomEl.hidden = true;
       canvasEl.style.display = 'none';
       if (fbBodyEl) {
-        fbBodyEl.textContent = 'WebGL could not initialize real-time 3D cloth on this GPU. Switch to the instant 2.5D rack or return to the mirror.';
+        fbBodyEl.textContent = 'Перейдіть до огляду речей або поверніться до дзеркала.';
       }
       fallbackCardEl.hidden = false;
       window.__RACK_DEBUG__ = {
@@ -3702,7 +3710,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn';
-        btn.textContent = MATERIAL_SPECS[key].label;
+        btn.textContent = { wool: 'Вовна', cotton: 'Бавовна', silk: 'Шовк', leather: 'Шкіра', cashmere: 'Кашемір' }[key];
         btn.addEventListener('click', () => {
           foley.unlock();
           setSelectedMaterial(key, true);
@@ -3714,23 +3722,16 @@
       let swatchButtons = [];
       function rebuildSwatchStrip() {
         swatchStripEl.innerHTML = '';
-        let userSeq = 0;
-        let savedSeq = 0;
         swatchButtons = garments.map((g, idx) => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'swatch-btn';
           btn.title = g.spec.title;
-          btn.setAttribute('aria-label', `Select ${g.spec.title}`);
-          let shortWord = String(idx + 1);
-          if (g.spec.sourceKind === 'saved-profile' || g.spec.sourceKind === 'saved-look') {
-            savedSeq++;
-            shortWord = savedSeq > 1 ? `Saved ${savedSeq}` : 'Saved';
-          } else if (g.spec.isUserUpload) {
-            userSeq++;
-            shortWord = userSeq > 1 ? `You ${userSeq}` : 'You';
-          }
-          btn.innerHTML = `<span class="swatch-dot" style="background:${g.spec.swatch}"></span><span>${shortWord}</span>`;
+          btn.setAttribute('aria-label', `Обрати ${g.spec.title}`);
+          const dot = document.createElement('span');
+          dot.className = 'swatch-dot';
+          dot.style.background = g.spec.swatch;
+          btn.appendChild(dot);
           btn.addEventListener('click', () => {
             foley.unlock();
             selectGarment(idx, true, true);
@@ -3743,19 +3744,8 @@
       function refreshHud() {
         const g = garments[selectedIndex];
         if (!g) return;
-        const m = g.matSpec;
         gTitleEl.textContent = g.spec.title;
-        const feelMismatch = g.materialKey !== g.spec.materialKey;
-        const originBadge = g.spec.sourceKind === 'saved-profile'
-          ? ' · Saved in profile'
-          : g.spec.sourceKind === 'saved-look'
-            ? ' · From your look'
-            : g.spec.isUserUpload
-              ? ' · Your piece'
-              : '';
-        gSubEl.textContent = !feelMismatch && g.spec.subtitle
-          ? g.spec.subtitle
-          : `${m.weaveName} · ${m.massKg} kg${originBadge}`;
+        gSubEl.textContent = pieceOrigin(g.spec);
 
         swatchButtons.forEach((b, i) => {
           const active = i === selectedIndex;
@@ -3772,17 +3762,17 @@
 
         if (g.loadError) {
           btnWear.disabled = true;
-          btnWear.textContent = 'Wear in mirror →';
-          showDockStatus('Image unavailable for this garment.', { warn: true, retry: true });
+          btnWear.textContent = 'До дзеркала';
+          showDockStatus('Зображення недоступне.', { warn: true, retry: true });
         } else if (!g.loaded) {
           btnWear.disabled = true;
-          btnWear.textContent = 'Loading…';
+          btnWear.textContent = 'Завантаження…';
           if (!wearFeedbackTimer) {
             hideDockStatus();
           }
         } else {
           btnWear.disabled = wearPending;
-          btnWear.textContent = wearPending ? 'Opening mirror…' : 'Wear in mirror →';
+          btnWear.textContent = wearPending ? 'До дзеркала…' : 'До дзеркала';
           if (!wearFeedbackTimer) {
             hideDockStatus();
           }
@@ -3826,8 +3816,8 @@
         btnOrbit.setAttribute('aria-pressed', orbit.enabled ? 'true' : 'false');
         sModeEl.textContent = orbit.enabled ? '360° Studio' : 'Plate 1:1';
         hintTextEl.textContent = orbit.enabled
-          ? 'Drag backdrop to orbit 360° · Scroll to zoom · Drag garments to touch'
-          : 'Drag shoulders to slide · Swipe fabric to ripple · Tap garment to focus';
+          ? 'Проведіть по фону, щоб змінити ракурс'
+          : 'Потягніть за плечики, щоб пересунути річ';
         foley.playLiftWhoosh(orbit.enabled ? 1 : -1, 0);
       }
 

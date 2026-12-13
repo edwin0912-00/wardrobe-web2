@@ -72,8 +72,8 @@
   /* The three places where the viewer is asked something, in travel order. Named for the
    * place, because that is what the canon fixes — the surface follows the room. */
   var STEPS = [
-    { id: 'person', label: 'ВИ',     title: 'Ваше відображення', cta: 'До речей' },
-    { id: 'items',  label: 'РЕЧІ',   title: 'Ваші пʼять речей', cta: 'Створити образ' },
+    { id: 'person', label: 'ВИ',     title: 'Ваше фото', cta: 'Обрати речі' },
+    { id: 'items',  label: 'РЕЧІ',   title: 'Ваші речі', cta: 'Створити образ' },
     { id: 'looks',  label: 'ОБРАЗИ', title: 'Ваш образ',        cta: 'Ще один образ' }
   ];
 
@@ -117,10 +117,10 @@
    * button is gone because this sentence already covers it — the approved layout has four
    * actions, not five. */
   var ACTS = {
-    shoot: ['Фотосесія',  'зняти фотосесію у вибраному стилі'],
-    fash:  ['Фешн-відео', 'зняти відео у фешн-стилі'],
-    bg:    ['Новий фон',  'змінити фон і зняти відео на ньому'],
-    live:  ['Примірка',   'приміряти зараз живою камерою']
+    shoot: ['Фотосесія',  'Оберіть стиль фотосесії'],
+    fash:  ['Фешн-відео', 'Оберіть стиль відео'],
+    bg:    ['Новий фон',  'Оберіть тло для фото або відео'],
+    live:  ['Примірка',   'Увімкніть камеру для живої примірки']
   };
   var ACT_ORDER = ['shoot', 'fash', 'bg', 'live'];
 
@@ -571,13 +571,15 @@
     }
 
     var SAVED_CATEGORY_TITLE = {
-      outerwear: 'Saved Outerwear',
-      top: 'Saved Top',
-      bottom: 'Saved Bottom',
-      one_piece: 'Saved Dress',
-      dress: 'Saved Dress',
-      shoes: 'Saved Shoes',
-      accessory: 'Saved Accessory'
+      outerwear: 'Верхній одяг',
+      top: 'Верх',
+      bottom: 'Низ',
+      one_piece: 'Сукня',
+      dress: 'Сукня',
+      footwear: 'Взуття',
+      headwear: 'Головний убір',
+      shoes: 'Взуття',
+      accessory: 'Аксесуар'
     };
 
     var MAX_SAVED_LOOK_CACHE_ENTRIES = 6;
@@ -663,7 +665,7 @@
       if (key) {
         return 'Saved ' + key.replace(/[_-]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
       }
-      return 'Saved Piece ' + ((Number(order) || 0) + 1);
+      return 'Річ ' + ((Number(order) || 0) + 1);
     }
 
     function normalizeRackSavedUrl(rawUrl) {
@@ -928,7 +930,7 @@
             var lit = look.items[ii];
             var litUrl = lit && (lit.previewUrl || lit.url);
             if (!lit || !litUrl || lit.fromStudioRack) continue;
-            var litRawName = lit.name || ('Saved Piece ' + (ii + 1));
+            var litRawName = lit.name || ('Річ ' + (ii + 1));
             var litClean = litRawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || litRawName;
             out.push({
               id: lit.id || ('look-item-' + (look.lookId || look.id || li) + '-' + ii),
@@ -1056,7 +1058,7 @@
         ? options.signal
         : null;
       if (wearInFlight || preparingFiles || demoLoading || pending || (bridge && typeof bridgeWorking === 'function' && bridgeWorking())) {
-        return Promise.resolve({ ok: false, code: 'busy', message: 'Finish the active upload or generation first.' });
+        return Promise.resolve({ ok: false, code: 'busy', message: 'Зачекайте, поки завершиться завантаження або примірка.' });
       }
       if (!garment || typeof garment !== 'object') {
         return Promise.resolve({ ok: false, code: 'invalid_garment', message: 'Invalid garment selection.' });
@@ -1092,7 +1094,7 @@
             return Promise.resolve({
               ok: false,
               code: 'missing_upload',
-              message: 'That uploaded garment is no longer in your mirror.'
+              message: 'Цієї речі вже немає у дзеркалі.'
             });
           }
 
@@ -1111,7 +1113,7 @@
             return Promise.resolve({
               ok: false,
               code: 'capacity_full',
-              message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+              message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
             });
           }
 
@@ -1190,7 +1192,7 @@
               return {
                 ok: false,
                 code: 'capacity_full',
-                message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+                message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
               };
             }
             var recheckFinal = findExistingSavedInDraft();
@@ -1199,7 +1201,7 @@
               return {
                 ok: false,
                 code: 'capacity_full',
-                message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+                message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
               };
             }
             releasePendingLookOwnership();
@@ -1336,7 +1338,7 @@
         return Promise.resolve({
           ok: false,
           code: 'capacity_full',
-          message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+          message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
         });
       }
 
@@ -1416,7 +1418,7 @@
           return {
             ok: false,
             code: 'capacity_full',
-            message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+            message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
           };
         }
 
@@ -1427,7 +1429,7 @@
           return {
             ok: false,
             code: 'capacity_full',
-            message: 'All 5 garment slots are full — remove one item in the mirror to add another.'
+            message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
           };
         }
 
@@ -1643,7 +1645,7 @@
     }
 
     function qaEvidenceBlock(l) {
-      if (view === 'live') return '';
+      if (view === 'live' || !global.location || !/[?&]debug=1(?:&|$)/.test(global.location.search)) return '';
       var ev = collectQaEvidence(l);
       var rows = ev.gates.map(function (g) {
         return '<span class="qa-gate" data-pass="' + (g.pass ? '1' : '0') + '">' +
@@ -2035,6 +2037,7 @@
 
     function makeLook() {
       if (!hasMain() || !hasItems() || pending || preparingFiles) return;
+      presetsOpen = false;
       if (adapterLoading || adapterUnavailable) {
         actionError = { kind: 'look', message: 'Ця частина простору ще готується' };
         render(); notifyGateChange();
@@ -2294,17 +2297,16 @@
      * as an upload target on its own, so an empty slot now says so with a glyph before it
      * says anything else. Gone the moment a photograph fills the slot — the photograph
      * itself is the evidence then, and "замінити" takes over as the one word that matters. */
-    function photoSlot(kind, label, note, index) {
+    function photoSlot(kind, label, note) {
       var p = person[kind];
-      var action = p ? 'Замінити ' + label.toLowerCase()
+      var action = p ? (kind === 'main' ? 'Замінити фото' : 'Замінити портрет')
                      : kind === 'main' ? 'Додати своє фото' : 'Додати портрет';
       return '<label class="pslot pslot--' + kind + (p ? ' pslot--has' : '') +
         '" for="io-' + kind + '" role="button" tabindex="0" aria-label="' + action + '">' +
-        '<span class="pslot__index" aria-hidden="true">0' + index + '</span>' +
         (p ? '<img class="pslot__img" src="' + (p.previewUrl || p.url) + '" alt="">'
            : '<span class="pslot__plus" aria-hidden="true">+</span>') +
-        '<span class="pslot__copy"><span class="pslot__t">' + label + '</span>' +
-          '<span class="pslot__n">' + (p ? 'замінити' : note) + '</span></span>' +
+        '<span class="pslot__copy"><span class="pslot__t">' + (p ? action : label) + '</span>' +
+          '<span class="pslot__n">' + (p ? '' : note) + '</span></span>' +
         '<input id="io-' + kind + '" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif" hidden>' +
       '</label>';
     }
@@ -2312,7 +2314,7 @@
     function uploadNotice() {
       if (preparingFiles) return '<p class="upload-helper upload-helper--busy" role="status">Готуємо фото…</p>';
       if (uploadError) return '<p class="upload-helper upload-helper--error" role="alert">' + esc(uploadError) + '</p>';
-      return '<p class="upload-helper">PNG · JPEG · WebP · HEIC · можна перетягнути</p>';
+      return '<p class="upload-helper">JPG, PNG, WebP, AVIF або HEIC</p>';
     }
 
     function askPerson() {
@@ -2320,17 +2322,17 @@
        * rejected it outright — so this slot now asks for a photo, not a stance. `full` stays
        * the internal name only because hasMain()/gates elsewhere key on it; nothing here
        * tells the viewer how to stand or frame themselves. */
-      return '<p class="glass__lede person-intro">Одного фото достатньо. Портрет допоможе точніше зберегти риси.</p>' +
+      return '<p class="glass__lede person-intro">Оберіть фото для примірки. Окремий портрет допоможе точніше передати риси обличчя.</p>' +
         '<div class="pslots">' +
-          photoSlot('main', 'Додати своє фото', 'потрібне', 1) +
-          photoSlot('face', 'Портрет', 'за бажанням', 2) +
+          photoSlot('main', 'Додати своє фото', '') +
+          photoSlot('face', 'Портрет', 'за бажанням') +
         '</div>' + uploadNotice() +
-        '<div class="demo-row">' +
+        (person.main && person.main.name === DEMO_STUDIO_MODEL.name
+          ? '<p class="sample-selected">Вибрано студійне фото</p>'
+          : '<div class="demo-row">' +
           '<button class="secondary demo-cta" type="button" data-demo-person>' +
-            (hasMain() ? 'Switch to studio model' : 'Try with studio model') +
-          '</button>' +
-          '<button class="secondary demo-cta" type="button" data-rack-open>Explore 4D rack</button>' +
-        '</div>';
+            (hasMain() ? 'Обрати студійне фото' : 'Спробувати зі студійним фото') +
+          '</button></div>');
     }
 
     function askItems() {
@@ -2344,17 +2346,24 @@
         cells += it
           ? '<div class="slot" data-filled="1">' +
               (it.url ? '<img class="slot__img" src="' + (it.previewUrl || it.url) + '" alt="">'
-                      : '<span class="slot__ph"><span class="ph__g ph__g--garment"></span></span>') +
-              '<button class="slot__x" type="button" data-remove="' + i + '" aria-label="прибрати">×</button>' +
+                      : '<span class="slot__ph">' + esc(it.name) + '</span>') +
+              '<button class="slot__x" type="button" data-remove="' + i + '" aria-label="Прибрати річ ' + (i + 1) + '">×</button>' +
             '</div>'
-          : '<label class="slot slot--drop" data-filled="0" for="io-items">' +
+          : '<label class="slot slot--drop" data-filled="0" for="io-items" role="button" tabindex="0" aria-label="Додати річ ' + (i + 1) + '">' +
               '<span class="slot__empty">' + (i + 1) + '</span></label>';
       }
-      return '<div class="slots slots--big">' + cells + '</div>' +
+      var upload = '<p class="glass__lede">Додайте фото речей або оберіть їх у гардеробі. До п’яти речей на образ.</p>' +
+        '<div class="slots slots--big">' + cells + '</div>' +
         '<input id="io-items" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif" multiple hidden' + (full ? ' disabled' : '') + '>' +
-        uploadNotice() +
-        '<button class="secondary" type="button" data-presets aria-expanded="' + (presetsOpen ? 'true' : 'false') + '">' +
-          'нічого під рукою — обрати з готових</button>' +
+        uploadNotice();
+      return (presetsOpen
+        ? '<p class="glass__lede">Оберіть речі зі списку. Додано ' + items.length + ' із ' + MAX_ITEMS + '.</p>'
+        : upload) +
+        '<div class="item-choices">' +
+          (presetsOpen ? '' : '<button class="secondary rack-link" type="button" data-rack-open aria-haspopup="dialog">Відкрити гардероб</button>') +
+          '<button class="secondary" type="button" data-presets aria-expanded="' + (presetsOpen ? 'true' : 'false') + '">' +
+            (presetsOpen ? 'До моїх речей' : 'Обрати зі списку') + '</button>' +
+        '</div>' +
         (presetsOpen
           ? '<div class="tray">' + PRESET_ITEMS.map(function (o, i) {
               var on = items.some(function (x) { return !x.url && x.name === o; });
@@ -2389,16 +2398,12 @@
     function askLookThumbs() {
       var cells = looks.map(function (l, i) {
         var thumb = lookDisplayUrl(l, 'thumbnail') || (l.items[0] && (l.items[0].previewUrl || l.items[0].url));
-        return '<button class="lookthumb" type="button" data-select="' + i + '"' +
+        return '<button class="lookthumb" type="button" aria-label="Образ ' + (i + 1) + '" data-select="' + i + '"' +
           ' aria-pressed="' + (i === selected ? 'true' : 'false') + '">' +
           (thumb ? '<img class="lookthumb__img" src="' + thumb + '" alt="">' : '') +
           (i === selected ? '<span class="lookthumb__active" aria-hidden="true">●</span>' : '') +
           '</button>';
       }).join('');
-      /* Padded to at least four so the row reads as an ongoing strip rather than a tally
-       * that stops. The empty cells are inert — a fifth action hiding as a thumbnail
-       * would be exactly the kind of thing the approved row was designed to avoid. */
-      for (var i = looks.length; i < 4; i++) cells += '<span class="lookthumb" aria-hidden="true"></span>';
       return cells;
     }
 
@@ -2702,9 +2707,9 @@
       }
       askRoot.innerHTML = scene('looks',
         '<div class="glass__h">Образ ' + (selected + 1) + '</div>' +
-        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>АКТИВНИЙ ОБРАЗ</div>' +
+        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>Обрано</div>' +
         '<p class="glass__lede">' + esc(lookLede(l)) + '</p>' +
-        '<div class="looklabel">ваші образи</div>' +
+        '<div class="looklabel">Ваші образи</div>' +
         '<div class="lookthumbs">' + askLookThumbs() + '</div>' +
         savedMaterialsLibrary(l) +
         '<button class="secondary" type="button" data-edit-items>Змінити речі</button>' +
@@ -2747,7 +2752,7 @@
       askRoot.innerHTML = scene(STEPS[step].id,
         /* Digits and a slash, never "КРОК 1 З 3": at this tracking the Cyrillic З between
          * two digits reads as a third digit — on screen it said "КРОК 1 3 3". */
-        '<div class="glass__eyebrow">0' + (step + 1) + ' / 0' + STEPS.length + ' · ' + s.label + '</div>' +
+        '<div class="glass__eyebrow">0' + (step + 1) + ' / 0' + STEPS.length + '</div>' +
         '<div class="glass__h">' + s.title + '</div>' +
         '<div class="askbody">' + body + '</div>' +
         '<div class="step-actions">' +
@@ -2757,7 +2762,7 @@
           '</button>' +
         '</div>' +
         '<p class="glass__hint" data-hint></p>' +
-        '<div class="trail">' + trail + '</div>');
+        (looks.length ? '<div class="trail">' + trail + '</div>' : ''));
       applyEnabled();
     }
 
@@ -3096,7 +3101,7 @@
     }
 
     function waitingWindow() {
-      if (step === 0) return orbWindow('materials', 'Чекаємо на ваше фото');
+      if (step === 0) return orbWindow('materials', hasMain() ? 'Фото готове. Оберіть речі' : 'Тут з’явиться ваш образ');
       if (step === 1) return orbWindow('garments', hasItems() ? 'Речі готові' : 'Чекаємо на речі');
       return orbWindow('look', 'Створення займає 5–10 хвилин');
     }
@@ -3248,7 +3253,7 @@
       var src = activeResult && (activeResult.previewUrl || activeResult.mediaUrl || activeResult.urls && activeResult.urls[0]) ||
         lookDisplayUrl(l) || (!bridge && person.main ? (person.main.previewUrl || person.main.url) : '');
       return '<div class="lookframe" data-state="' + state + '">' +
-        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="">' : '') +
+        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Ваш образ">' : '') +
         '<span class="lookframe__cap">' + esc(caption) + '</span>' +
       '</div>';
     }
@@ -3265,8 +3270,8 @@
       var l = current();
       var src = lookDisplayUrl(l);
       return '<div class="lookframe" data-state="ready">' +
-        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="">' : '') +
-        '<span class="lookframe__word">образ</span>' +
+        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Ваш образ">' : '') +
+        '<span class="lookframe__word" aria-hidden="true">WARDROBE</span>' +
       '</div>';
     }
 
@@ -3295,7 +3300,7 @@
       return '<div class="actwrap">' +
           '<div class="acts">' + row + '</div>' +
           '<div class="actsay" data-actsay>' + say + '</div>' +
-          '<button class="secondary mobile-look-switch" type="button" data-open-look-picker>Образи</button>' +
+          '<button class="secondary mobile-look-switch" type="button" data-edit-items>Змінити речі</button>' +
         '</div>';
     }
 
@@ -3433,10 +3438,10 @@
         });
       var hint = askRoot.querySelector('[data-hint]');
       if (hint) {
-        hint.textContent = (step === 0 && !hasMain()) ? 'потрібне одне фото'
-                         : (step === 1 && !hasItems()) ? 'додайте хоча б одну річ'
+        hint.textContent = (step === 0 && !hasMain()) ? ''
+                         : (step === 1 && !hasItems()) ? 'Додайте хоча б одну річ'
                          : (step === 1 && (adapterLoading || adapterUnavailable || (bridge && !bridgeReady())))
-                           ? (bridgeCopy() || 'Ця частина простору ще готується')
+                           ? (bridgeCopy() || 'Готуємо примірочну…')
                          : preparingFiles ? 'готуємо фото…'
                          : lock ? 'камера рухається — рішення на зупинці' : '';
       }
@@ -3682,7 +3687,12 @@
     document.addEventListener('click', function (ev) {
       var t = ev.target, b;
       if (locked()) return;
-      if (t.closest('[data-presets]')) { presetsOpen = !presetsOpen; renderAsk(); return; }
+      if (t.closest('[data-presets]')) {
+        presetsOpen = !presetsOpen;
+        renderAsk();
+        askRoot.querySelector('[data-presets]')?.focus({ preventScroll: true });
+        return;
+      }
       if (t.closest('[data-demo-person]')) { loadStudioSample('main', DEMO_STUDIO_MODEL); return; }
       if (t.closest('[data-demo-garment]')) { loadStudioSample('items', DEMO_STUDIO_COAT); return; }
       if (t.closest('[data-qa-toggle]')) { qaDrawerOpen = !qaDrawerOpen; lastShowHtml = ''; renderShow(); return; }
@@ -3776,7 +3786,12 @@
         return;
       }
       if ((b = t.closest('[data-remove]'))) { removeAt(Number(b.getAttribute('data-remove'))); return; }
-      if ((b = t.closest('[data-preset]'))) { togglePreset(PRESET_ITEMS[Number(b.getAttribute('data-preset'))]); return; }
+      if ((b = t.closest('[data-preset]'))) {
+        var presetIndex = Number(b.getAttribute('data-preset'));
+        togglePreset(PRESET_ITEMS[presetIndex]);
+        askRoot.querySelector('[data-preset="' + presetIndex + '"]')?.focus({ preventScroll: true });
+        return;
+      }
       if ((b = t.closest('[data-select]'))) {
         if (stream && mobileLookChooser && view === 'live') {
           switchLiveLook(Number(b.getAttribute('data-select')));
@@ -3968,10 +3983,10 @@
     });
 
     document.addEventListener('keydown', function (ev) {
-      var upload = ev.target.closest && ev.target.closest('.pslot[role="button"]');
+      var upload = ev.target.closest && ev.target.closest('.pslot[role="button"], .slot--drop[role="button"]');
       if (upload && (ev.key === 'Enter' || ev.key === ' ')) {
         ev.preventDefault();
-        var input = upload.querySelector('input[type="file"]');
+        var input = upload.control || upload.querySelector('input[type="file"]');
         if (input && !input.disabled) input.click();
         return;
       }

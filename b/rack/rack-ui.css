@@ -1,0 +1,116 @@
+/* One set of controls for the same room in both rendering modes. */
+:root { --ui: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+[hidden] { display: none !important; }
+.hud { padding: 0; }
+.hud-top {
+  position: fixed; inset: 0 0 auto; align-items: flex-start;
+  padding: max(22px,env(safe-area-inset-top)) max(32px,env(safe-area-inset-right)) 50px max(32px,env(safe-area-inset-left));
+  background: linear-gradient(rgba(16,17,15,.68), transparent);
+  pointer-events: none;
+}
+.hud-top .bar-group, .hud-top .seg {
+  border: 0; padding: 0; gap: 20px; background: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.brand-mark { font: 500 18px/1 var(--ui); letter-spacing: .22em; padding: 0 24px 0 0; border-color: #fff6; }
+.hud-top button, .hud-top button[aria-pressed] {
+  position: relative; font: 500 14px/1.2 var(--ui); min-height: 44px;
+  padding: 0 3px; border: 0; margin: 0; background: none; color: var(--milk);
+  text-transform: none; letter-spacing: 0; text-shadow: 0 1px 5px #0005;
+}
+.hud-top .seg button[aria-pressed="true"]::after {
+  content: ""; height: 1px; background: var(--milk); position: absolute; inset: auto 0 4px;
+}
+.hud-top button:disabled { cursor: default; opacity: 1; }
+.hud-top button:hover:not(:disabled) { color: white; text-decoration: underline; text-underline-offset: 6px; }
+.top-btn--close::before, .top-close::before { content: "×"; font: 24px/1 var(--ui); }
+.hud-bottom { margin-top: auto; margin-bottom: max(24px,env(safe-area-inset-bottom)); }
+body > .dock { bottom: max(24px,env(safe-area-inset-bottom)); }
+.dock {
+  width: min(940px, calc(100vw - 48px)); padding: 14px 20px;
+  background: rgba(25,26,24,.87); border: 1px solid #fff3; border-radius: 6px;
+  box-shadow: 0 10px 32px #0002; font-family: var(--ui);
+}
+.dock-row { flex-wrap: nowrap; gap: 16px; }
+.garment-head { justify-content: space-between; }
+.dock-title, .garment-title, .specimen .sp-name {
+  font: 400 21px/1.18 Georgia, serif; letter-spacing: -.02em; text-transform: none;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.dock-sub, .garment-sub, .specimen .sp-tag {
+  font: 12px/1.4 var(--ui); text-transform: none; letter-spacing: .02em; color: #deddd5;
+}
+.dock button, .specimen button, .fallback-card button, summary {
+  font: 500 14px/1.2 var(--ui); text-transform: none; letter-spacing: 0;
+  min-height: 42px; border-radius: 3px; padding: 8px 14px;
+}
+.dock .cta-wear, .btn-milk, .fallback-card .cta-wear {
+  color: #20211f; background: var(--milk); flex-shrink: 0; border: 0;
+  min-width: 136px; justify-content: center;
+}
+.dock .turn { width: 40px; padding: 0; cursor: pointer; font-size: 26px; background: none; border: 0; color: var(--milk); }
+.dock .turn:hover, summary:hover { background: #ffffff16; }
+.tuning { position: relative; }
+summary { display: flex; align-items: center; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 1px 1px 0 0; transform: rotate(-45deg); margin: 3px 0 0 10px; }
+.tuning[open] summary::after { transform: rotate(135deg); }
+.tuning:not([open]) .tuning-body { display: none; }
+.tuning-body {
+  position: absolute; right: 0; bottom: calc(100% + 24px); z-index: 3;
+  background: #20211ff5; width: min(428px, calc(100vw - 32px)); padding: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #fff3; border-radius: 5px;
+}
+.tuning-body :is(.mat-pills,#materialButtons) {
+  display: flex; flex-wrap: wrap; justify-content: center; width: 100%; padding: 0; border: 0; gap: 4px;
+}
+.tuning-body :is(.mat-pills,#materialButtons) button { font: 13px/1 var(--ui); padding: 6px 9px; color: var(--milk); }
+.tuning-body :is(.mat-pills,#materialButtons) button:is(.active,.is-active) { color: #1d1e1c; background: var(--milk); }
+.tuning-body :is(.ctrl,.light-ctrl) { display: flex; flex: 1 1 100%; justify-content: space-between; }
+.tuning-body label, .tuning-body .val, .tuning-body .light-val { font: 13px var(--ui); text-transform: none; letter-spacing: 0; }
+.tuning-body input[type=range] { flex: 1; max-width: none; }
+.swatch-strip { flex-shrink: 0; gap: 2px; }
+.dock .swatch-btn { border-radius: 50%; min-width: 30px; min-height: 30px; width: 30px; height: 30px; padding: 0; background: none; border-color: transparent; }
+.dock .swatch-btn.is-active { border-color: var(--milk); }
+.swatch-dot { height: 19px; width: 19px; border-radius: 50%; }
+.hint-bar, .hint, .light-orb::after { display: none; }
+.specimen .sp-actions { width: 100%; flex-shrink: 1; flex-wrap: wrap; }
+.specimen.open ~ .dock { display: none; }
+.specimen.open { bottom: max(24px,env(safe-area-inset-bottom)); }
+.specimen .sp-actions .btn { flex: 1; min-height: 44px; }
+.specimen .sp-meta:empty { display: none; }
+.specimen .sp-hint { flex-wrap: wrap; gap: 8px; }
+.specimen .sp-orb-tip { display: none; }
+@media (max-width: 920px) {
+  .hud-top { padding: max(10px,env(safe-area-inset-top)) 16px 38px; }
+  .hud-top :is(.bar-group,.seg) { gap: 12px; }
+  .brand-mark { display: none; }
+  .dock { width: calc(100vw - 24px); padding: 12px 14px; }
+  .dock-row, .garment-head { flex-wrap: wrap; gap: 6px 10px; }
+  .dock-piece, .garment-meta, .dock-controls { flex: 1 1 100%; }
+  .dock-title, .garment-title { font-size: 19px; }
+  .dock-controls { gap: 3px; justify-content: space-between; }
+  .hud-bottom .dock { position: relative; }
+  .tuning { position: static; }
+  .tuning-body { bottom: calc(100% + 8px); right: 4px; }
+  .hud-bottom { position: relative; margin-bottom: max(12px,env(safe-area-inset-bottom)); }
+  body > .dock { bottom: max(12px,env(safe-area-inset-bottom)); }
+  .dock button, summary { min-height: 44px; padding: 6px; font-size: 13px; }
+  .dock .cta-wear, .dock .btn-milk { min-width: 106px; }
+  .dock .turn { width: 36px; }
+  .tuning-body :is(.mat-pills,#materialButtons) button {
+    flex: 1 1 auto; min-height: 44px; padding: 4px 5px; font-size: 12px;
+  }
+  .dock .swatch-btn { width: 36px; height: 36px; }
+  .swatch-strip { justify-content: flex-start; }
+  .specimen.open { bottom: max(12px,env(safe-area-inset-bottom)); }
+}
+@media (max-width: 370px) {
+  .hud-top :is(.bar-group,.seg) { gap: 6px; }
+  .hud-top button, .hud-top button[aria-pressed] { font-size: 12px; }
+  .dock-controls { flex-wrap: wrap; }
+  .dock-controls .btn-milk { flex-grow: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

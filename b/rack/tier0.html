@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="uk">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -328,16 +328,17 @@ input[type="range"]::-moz-range-thumb {
   .specimen .sp-orb-tip { display: none; }
 }
 </style>
+<link rel="stylesheet" href="./rack-ui.css">
 </head>
 <body>
 <div class="stage" id="stage">
   <div class="film" id="film">
     <img class="room-bg" src="./assets/room-empty-rail.jpg" alt="WARDROBE Concrete Studio Room" />
-    <canvas class="gl-stage" id="gl" aria-label="Interactive 4D Garment Rack"></canvas>
-    <div class="fallback-rack" id="fallbackRack" aria-label="Interactive Garment Rack Fallback">
+    <canvas class="gl-stage" id="gl" aria-label="Гардероб"></canvas>
+    <div class="fallback-rack" id="fallbackRack" aria-label="Речі в гардеробі">
       <div class="fallback-scrim" id="fallbackScrim"></div>
     </div>
-    <div class="light-orb" id="lightOrb" data-label="WINDOW LIGHT · +25°" title="Drag Window Light"></div>
+    <div class="light-orb" id="lightOrb" data-label="Світло +25°" title="Перемістити світло"></div>
     <div class="grade"></div>
     <div class="grain"></div>
   </div>
@@ -345,16 +346,16 @@ input[type="range"]::-moz-range-thumb {
 
 <header class="hud-top">
   <div class="bar-group">
-    <span class="brand-mark">WARDROBE · 4D RACK</span>
-    <div class="seg" role="group" aria-label="Rendering Tier">
-      <button class="seg-btn active" type="button" id="bTier0" aria-pressed="true">2.5D Instant</button>
-      <button class="seg-btn" type="button" id="bSwitch3D" aria-pressed="false">3D Cloth</button>
+    <span class="brand-mark">WARDROBE</span>
+    <div class="seg" role="group" aria-label="Режим перегляду">
+      <button class="seg-btn active" type="button" id="bTier0" disabled aria-pressed="true">Огляд</button>
+      <button class="seg-btn" type="button" id="bSwitch3D" aria-pressed="false">Студія</button>
     </div>
   </div>
   <div class="bar-group">
-    <button class="top-btn on" type="button" id="bAudio" aria-pressed="true"><span class="dot"></span><span id="bAudioLbl">Audio</span></button>
+    <button class="top-btn on" type="button" id="bAudio" aria-pressed="true"><span class="dot"></span><span id="bAudioLbl">Звук</span></button>
     <button class="top-btn" type="button" id="bSpecs" aria-pressed="false">Specs</button>
-    <button class="top-btn top-close" type="button" id="bCloseRack" aria-label="Close 4D Rack">Close</button>
+    <button class="top-btn top-close" type="button" id="bCloseRack" aria-label="Закрити гардероб">Закрити</button>
   </div>
 </header>
 
@@ -366,51 +367,58 @@ input[type="range"]::-moz-range-thumb {
 </aside>
 
 <section class="specimen" id="specimen" hidden aria-hidden="true" inert aria-live="polite">
-  <div class="sp-tag" id="spTag">2.5D PBR</div>
+  <div class="sp-tag" id="spTag">Гардероб</div>
   <div class="sp-name" id="spName"></div>
   <div class="sp-meta" id="spMeta"></div>
   <div class="sp-hint">
-    <span class="sp-orb-tip">Drag light orb</span>
+    <span class="sp-orb-tip">Перетягніть світло</span>
     <span class="sp-actions">
-      <button class="btn btn-retry" type="button" id="spRetryBtn" hidden>Unavailable · Retry</button>
-      <button class="btn btn-milk" type="button" id="spWearBtn">Wear in mirror →</button>
-      <button class="btn" type="button" id="spDockBtn">Dock</button>
+      <button class="btn btn-retry" type="button" id="spRetryBtn" hidden>Повторити</button>
+      <button class="btn btn-milk" type="button" id="spWearBtn">До дзеркала</button>
+      <button class="btn" type="button" id="spDockBtn">Повернути</button>
     </span>
   </div>
 </section>
 
-<div class="hint-bar">Drag along rail · Click or hold to inspect · Drag orb for window light</div>
+<div class="hint-bar">Натисніть на річ, щоб роздивитися її ближче</div>
 
-<footer class="dock" aria-label="Garment Controls">
+<footer class="dock" aria-label="Вибір речі">
   <div class="dock-toast" id="dockToast" role="status" aria-live="polite" hidden></div>
   <div class="dock-row">
     <div class="dock-piece">
-      <div class="dock-title" id="dockTitle">WARDROBE Rack</div>
-      <div class="dock-sub" id="dockSub">Select a garment along the rail</div>
+      <div class="dock-title" id="dockTitle">Гардероб</div>
+      <div class="dock-sub" id="dockSub">Оберіть річ</div>
     </div>
-    <div class="dock-sep" aria-hidden="true"></div>
     <div class="dock-controls">
-      <div class="mat-pills" id="matPills" role="group" aria-label="Fabric Material">
-        <button class="mat-pill" type="button" data-mat="wool" aria-pressed="false">Wool</button>
-        <button class="mat-pill" type="button" data-mat="silk" aria-pressed="false">Silk</button>
-        <button class="mat-pill" type="button" data-mat="cotton" aria-pressed="false">Cotton</button>
-        <button class="mat-pill" type="button" data-mat="leather" aria-pressed="false">Leather</button>
-        <button class="mat-pill" type="button" data-mat="cashmere" aria-pressed="false">Cashmere</button>
+      <button class="turn" type="button" id="prevPiece" aria-label="Попередня річ">‹</button>
+      <button class="turn" type="button" id="nextPiece" aria-label="Наступна річ">›</button>
+      <details class="tuning">
+        <summary>Налаштування</summary>
+        <div class="tuning-body">
+      <div class="mat-pills" id="matPills" role="group" aria-label="Тканина">
+        <button class="mat-pill" type="button" data-mat="wool" aria-pressed="false">Вовна</button>
+        <button class="mat-pill" type="button" data-mat="silk" aria-pressed="false">Шовк</button>
+        <button class="mat-pill" type="button" data-mat="cotton" aria-pressed="false">Бавовна</button>
+        <button class="mat-pill" type="button" data-mat="leather" aria-pressed="false">Шкіра</button>
+        <button class="mat-pill" type="button" data-mat="cashmere" aria-pressed="false">Кашемір</button>
       </div>
       <div class="ctrl">
-        <label for="sLight">Window Light</label>
-        <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Window Light Azimuth" />
+        <label for="sLight">Світло</label>
+        <input id="sLight" type="range" min="-180" max="180" step="1" value="25" aria-label="Напрямок світла" />
         <span class="val" id="vLight">+25°</span>
       </div>
-      <button class="btn btn-retry" type="button" id="dockRetryBtn" hidden>Unavailable · Retry</button>
-      <button class="btn btn-milk" type="button" id="bWearDock">Wear in mirror →</button>
+        </div>
+      </details>
+      <button class="btn btn-retry" type="button" id="dockRetryBtn" hidden>Повторити</button>
+      <button class="btn btn-milk" type="button" id="bWearDock">До дзеркала</button>
     </div>
   </div>
 </footer>
 
 <script id="app-script" type="module">
-import { STUDIO_GARMENTS, resolveRackGarments } from './garment-catalog.js';
+import { STUDIO_GARMENTS, resolveRackGarments, pieceOrigin } from './garment-catalog.js';
 import { createWardrobeFoley } from './wardrobe-foley.js';
+
 
 // =========================================================================
 // 1. Constants, DOM References & ALL Mutable State (Declared BEFORE WebGL2)
@@ -570,10 +578,10 @@ function syncAvailabilityUI(idxOverride = null) {
   if (g) {
     $('dockTitle').textContent = g.title;
     $('dockSub').textContent = g.loadError
-      ? 'Cutout unavailable — retry to load piece'
+      ? 'Зображення недоступне'
       : g.loading
-        ? 'Loading studio garment…'
-        : (g.subtitle || `${g.material.toUpperCase()} · 2.5D PBR`);
+        ? 'Завантажуємо річ…'
+        : pieceOrigin(g);
   }
 
   $('dockRetryBtn').hidden = !unavailable;
@@ -600,7 +608,7 @@ function setMutedState(flag, shouldEmit = true) {
   sfx('setMuted', muted);
   $('bAudio').classList.toggle('on', !muted);
   $('bAudio').setAttribute('aria-pressed', String(!muted));
-  $('bAudioLbl').textContent = muted ? 'Muted' : 'Audio';
+  $('bAudioLbl').textContent = muted ? 'Тиша' : 'Звук';
   if (shouldEmit) emitState();
 }
 
@@ -657,7 +665,7 @@ function renderFallbackRack() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'fallback-piece' + (inspectedIndex === g.idx ? ' lifted' : inspectedIndex >= 0 ? ' dimmed' : '');
-    btn.setAttribute('aria-label', g.loadError ? `${g.title} (Unavailable)` : g.title);
+    btn.setAttribute('aria-label', g.loadError ? `${g.title} (Недоступно)` : g.title);
     const isLifted = inspectedIndex === g.idx;
     const xPct = (isLifted ? 50 : g.x * 100).toFixed(2);
     const yPct = (isLifted ? Math.max(10, 50 - g.hNorm * 138 * 0.46) : RAIL_Y * 100).toFixed(2);
@@ -671,7 +679,7 @@ function renderFallbackRack() {
     if (g.loadError) {
       const box = document.createElement('div');
       box.className = 'fallback-unavail';
-      box.textContent = 'Unavailable';
+      box.textContent = 'Недоступно';
       btn.appendChild(box);
       btn.addEventListener('click', e => {
         e.stopPropagation();
@@ -722,7 +730,7 @@ function setLight(rad, elev = lightElevation) {
   $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
   orb.style.left = `${(clamp(0.5 + lightPos[0] * 0.36, 0.06, 0.94) * 100).toFixed(2)}%`;
   orb.style.top = `${(clamp(0.42 - lightPos[1] * 0.48, 0.11, 0.78) * 100).toFixed(2)}%`;
-  orb.dataset.label = `WINDOW LIGHT · ${deg >= 0 ? '+' : ''}${deg}°`;
+  orb.dataset.label = `Світло ${deg >= 0 ? '+' : ''}${deg}°`;
   if (fallbackActive) renderFallbackRack();
 }
 
@@ -809,16 +817,9 @@ function inspectGarment(i) {
     sfx('playSelectTick', panX(g.x));
     sfx('playLiftWhoosh', 1, panX(g.x));
     sfx('playFabricRustle', g.material, 0.55, panX(g.x));
-    const tagPrefix = g.sourceKind === 'saved-profile'
-      ? 'SAVED IN PROFILE'
-      : g.sourceKind === 'saved-look'
-        ? 'FROM YOUR LOOK'
-        : g.isUserUpload
-          ? 'YOUR PIECE'
-          : g.material.toUpperCase();
-    $('spTag').textContent = `${tagPrefix} · 2.5D PBR`;
+    $('spTag').textContent = pieceOrigin(g);
     $('spName').textContent = g.title;
-    $('spMeta').textContent = g.subtitle;
+    $('spMeta').textContent = '';
     syncAvailabilityUI(next);
     openSpecimenCard();
   } else {
@@ -871,6 +872,7 @@ function triggerSwipe() {
 // =========================================================================
 // 5. Bind Host Messages & UI Listeners BEFORE WebGL2 Init (Fail-Safe)
 // =========================================================================
+$('bSpecs').hidden = !specsOpen;
 syncSpecsUI();
 setLight(lightAzimuth, lightElevation);
 
@@ -912,6 +914,15 @@ $('matPills')?.addEventListener('click', ev => {
     emitState();
   }
 });
+for (const [id, delta] of [['prevPiece', -1], ['nextPiece', 1]]) {
+  $(id).addEventListener('click', () => {
+    if (!garments.length) return;
+    const inspecting = inspectedIndex >= 0;
+    const next = (selectedIndex + garments.length + delta) % garments.length;
+    selectGarment(next);
+    if (inspecting) inspectGarment(next);
+  });
+}
 $('bCloseRack').addEventListener('click', () => {
   postToHost({ type: 'wardrobe:rack:close' });
 });
@@ -949,6 +960,12 @@ orb.addEventListener('pointercancel', endOrb);
 
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const tuning = document.querySelector('.tuning[open]');
+    if (tuning) {
+      tuning.open = false;
+      tuning.querySelector('summary').focus();
+      return;
+    }
     if (inspectedIndex >= 0) {
       inspectGarment(-1);
     } else {
@@ -999,7 +1016,7 @@ window.addEventListener('message', ev => {
     if (msg.ok === false && msg.code !== 'cancelled') {
       const fallbackMsg = msg.code === 'slots_full'
         ? 'All 5 garment slots are full — remove one item in the mirror to add another.'
-        : 'Unable to apply this piece in the mirror right now.';
+        : 'Не вдалося додати річ. Спробуйте ще раз.';
       showDockToast(typeof msg.message === 'string' && msg.message.trim() ? msg.message.trim() : fallbackMsg, 5000);
     }
   }

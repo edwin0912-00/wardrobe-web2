@@ -5,27 +5,44 @@
  * moves exactly one active mirror into this larger translucent plane. The inactive mirror
  * stays in the film: while the left side asks, the right side can still hold the orb. */
 @media (max-width: 767px) and (orientation: portrait) {
-  .mobile-attention {
-    position: absolute;
-    z-index: 24;
-    inset: max(68px, env(safe-area-inset-top)) 12px max(66px, env(safe-area-inset-bottom)) 12px;
-    display: block;
-    overflow: hidden;
-    color: var(--milk);
-    background:
-      radial-gradient(120% 82% at 45% 34%, rgba(26, 27, 25, 0.82), rgba(12, 13, 12, 0.68) 58%, rgba(8, 9, 8, 0.52)),
-      linear-gradient(180deg, rgba(245, 243, 237, 0.055), rgba(245, 243, 237, 0.015));
-    border: 1px solid rgba(245, 243, 237, 0.16);
-    box-shadow: 0 22px 70px rgba(0, 0, 0, 0.36), inset 0 1px rgba(245, 243, 237, 0.07);
-    -webkit-backdrop-filter: blur(20px) saturate(0.72);
-            backdrop-filter: blur(20px) saturate(0.72);
-    opacity: 0;
-    transform: translateY(16px) scale(0.985);
-    pointer-events: none;
-    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
-                transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* The portrait textile can fill the opening. The measured room videos keep their own frame. */
+  .film video[data-intro], .film[data-intro-pending="1"]::before {
+    top: 50%; bottom: auto; height: 100vh; height: 100dvh; translate: 0 -50%;
   }
-
+  .film[data-intro-pending="1"]::before {
+    content: ""; position: absolute; width: 100%; background: inherit; pointer-events: none;
+  }
+  .stage { background: linear-gradient(160deg, #343633, #191a18 80%); }
+  .stage::after { height: 100px; }
+  .stage[data-station="1"] .film .glass { visibility: hidden; pointer-events: none; }
+  .copy { transform: translateY(calc(var(--film-h, 30vh) * .5 + 56px)); }
+  .copy__line { max-width: 13em; }
+  .mark { top: max(10px, env(safe-area-inset-top)); left: 21px; font-size: 17px; }
+  .legs { display: none; }
+  .chrome-actions {
+    top: auto; inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 0; padding: 8px 8px max(10px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(17,18,16,.68));
+  }
+  .chrome-actions button:not(.sound) {
+    flex-direction: column; font-size: 12px; gap: 5px; min-height: 54px;
+  }
+  .chrome-actions .how svg { display: block; }
+  .chrome-actions .sound {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); right: 20px;
+    min-width: 0; font-size: 13px; border: 0; padding: 0;
+  }
+  .scroll-cue { bottom: calc(105px + env(safe-area-inset-bottom)); width: 100%; }
+  .mobile-attention {
+    position: absolute; z-index: 26;
+    inset: calc(max(10px, env(safe-area-inset-top)) + 54px) 14px calc(72px + env(safe-area-inset-bottom));
+    display: block; overflow: clip; color: var(--milk);
+    background: linear-gradient(150deg, rgba(62,62,57,.83), rgba(32,33,30,.8));
+    border: 1px solid #f5f3ed30; border-radius: 5px;
+    -webkit-backdrop-filter: blur(28px) saturate(.6); backdrop-filter: blur(28px) saturate(.6);
+    opacity: 0; transform: translateY(12px); pointer-events: none;
+    transition: opacity .32s ease, transform .38s ease;
+  }
   .mobile-attention[hidden] { display: none; }
   .stage[data-leg="0"][data-station="1"] .mobile-attention:not([hidden]) {
     opacity: 1;
@@ -49,7 +66,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    container-type: inline-size;
+    container-type: size;
     font-size: 14px;
     opacity: 1 !important;
     transform: none !important;
@@ -62,21 +79,21 @@
   .mobile-attention > .glass::-webkit-scrollbar { display: none; }
   .mobile-attention > .glass::before {
     inset: 0;
-    filter: none;
+    filter: none; -webkit-mask-image: none; mask-image: none;
     background: radial-gradient(115% 82% at 48% 36%, rgba(245, 243, 237, 0.035), transparent 70%);
   }
 
-  .mobile-attention .mirror-scene { min-height: max-content; }
+  .mobile-attention .mirror-scene { flex: 1 0 auto; min-height: 100%; }
   .mobile-attention .askbody {
     flex: 0 0 auto;
     min-height: auto;
     overflow: visible;
   }
-  .mobile-attention .glass__eyebrow { font-size: 10px; }
-  .mobile-attention .glass__h { font-size: clamp(22px, 7vw, 30px); line-height: 1.08; }
+  .mobile-attention .glass__eyebrow { font-size: 12px; }
+  .mobile-attention .glass__h { font-size: clamp(30px, 9.5vw, 42px); line-height: 1.08; }
   .mobile-attention .glass__lede,
-  .mobile-attention .person-intro { font-size: 12px; line-height: 1.45; }
-  .mobile-attention .glass__hint { min-height: 16px; font-size: 10px; }
+  .mobile-attention .person-intro { font-size: 14px; line-height: 1.45; }
+  .mobile-attention .glass__hint { font-size: 12px; }
 
   /* The required portrait is the clearest and largest control on the first screen. */
   .mobile-attention .pslots {
@@ -84,12 +101,12 @@
     gap: 10px;
     margin-top: 14px;
   }
-  .mobile-attention .pslot { min-height: 108px; }
-  .mobile-attention .pslot--main { min-height: 154px; }
-  .mobile-attention .pslot__plus { font-size: 34px; }
+  .mobile-attention .pslot { min-height: 110px; }
+  .mobile-attention .pslot--main { min-height: clamp(148px, 29cqh, 216px); }
+  .mobile-attention .pslot__plus { font-size: 0; }
   .mobile-attention .pslot__copy { left: 12px; right: 12px; bottom: 10px; }
   .mobile-attention .pslot__t { font-size: 14px; }
-  .mobile-attention .pslot__n { font-size: 10px; }
+  .mobile-attention .pslot__n { font-size: 12px; }
 
   /* Five garments become honest touch targets instead of five 22px slivers. */
   .mobile-attention .slots {
@@ -115,10 +132,31 @@
   }
   .mobile-attention .step-actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-template-columns: auto 1fr;
     gap: 10px;
   }
-  .mobile-attention .step-actions .glass__cta { margin-top: 0; }
+  .mobile-attention .step-actions .glass__cta { margin-top: 0; padding: 10px 14px; }
+  .mobile-attention .step-actions .glass__cta:only-child { grid-column: 1/-1; }
+  .mobile-attention .step-actions [data-next]::after { display: none; }
+  .mobile-attention .step-actions { margin-top: auto; padding-top: 16px; }
+  .mobile-attention .mirror-scene[data-scene="items"] .slots > .slot { transform: none; }
+  .mobile-attention .slot__x { width: 36px; height: 36px; }
+  .mobile-attention .item-choices { gap: 0 18px; margin-top: 0; }
+  .mobile-attention .tray { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mobile-attention .tray__chip { min-height: 48px; padding: 8px; }
+  .mobile-attention .slot__ph { padding-top: 34px; }
+  .mobile-attention .orbfield { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .mobile-attention .lookthumb { flex-basis: 41%; }
+  .mobile-attention .lookframe { flex: 1 0 260px; }
+  .mobile-attention .lookframe__img { object-fit: contain; }
+  .mobile-attention .orbfield--mirror .orbfield__canvas { width: min(100%, 42cqh); }
+  .mobile-attention .mirror-scene[data-scene="looks"] { overflow: visible; }
+
+  .mobile-attention .demo-row { margin-top: 0; }
+  .mobile-attention .pslot__copy { flex-direction: row; justify-content: center; gap: 6px; }
+  .mobile-attention .pslot__n:empty { display: none; }
+  .mobile-attention .pslot__n { font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { .mobile-attention { transition: none; } }
 
   .mobile-attention .visualpicks,
   .mobile-attention .visualpicks[data-picker="shoot"],
@@ -161,7 +199,7 @@
     align-items: flex-end;
     font-size: 13px;
   }
-  .mobile-attention .actsay { min-height: 38px; font-size: 10px; }
+  .mobile-attention .actsay { min-height: 38px; font-size: 12px; }
   /* This is not another generation action. It returns the single mobile attention
    * plane to the saved-look library, so the person can verify or switch context before
    * choosing a shoot, video, background or live action. */
@@ -174,6 +212,7 @@
     align-items: center;
     justify-content: center;
   }
+  .mobile-attention .mobile-look-return { margin-top: auto; }
   .mobile-attention .lookframe { min-height: 260px; }
   .mobile-attention .orbfield { min-height: 280px; }
 
@@ -185,28 +224,7 @@
   }
 }
 
-/* PHASE24_MOBILE */
-@media (max-width: 640px) {
-  .mark {
-    left: 14px;
-    font-size: 11px;
-    letter-spacing: 0.16em;
-  }
-  .chrome-actions {
-    right: 12px;
-    gap: 5px;
-  }
-  .chrome-actions button {
-    padding: 6px 8px;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    min-height: 30px;
-  }
-  .rackbtn {
-    padding: 6px 8px;
-    font-size: 9px;
-    letter-spacing: 0.08em;
-  }
+@media (max-width: 767px) {
   .rackbtn:focus-visible {
     outline: 2px solid #f4f1ea;
     outline-offset: 2px;
@@ -218,7 +236,7 @@
     top: 12px;
     right: 12px;
     padding: 6px 10px;
-    font-size: 9px;
+    font-size: 13px; min-height: 44px;
   }
   .rack-layer__fallback {
     bottom: 16px;

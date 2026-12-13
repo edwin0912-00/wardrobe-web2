@@ -292,7 +292,7 @@
         postInitToFrame();
       }
 
-      document.querySelectorAll('[data-rack-open]').forEach(function (btn) {
+      document.querySelectorAll('button[data-rack-open]').forEach(function (btn) {
         btn.setAttribute('aria-pressed', 'true');
       });
     }
@@ -317,7 +317,7 @@
       frame.removeAttribute('src');
       frame.removeAttribute('data-loaded-tier');
 
-      document.querySelectorAll('[data-rack-open]').forEach(function (btn) {
+      document.querySelectorAll('button[data-rack-open]').forEach(function (btn) {
         btn.setAttribute('aria-pressed', 'false');
       });
 
@@ -325,7 +325,7 @@
       lastTriggerEl = null;
       if (restoreEl && typeof restoreEl.focus === 'function') {
         try {
-          if (restoreEl.isConnected !== false) restoreEl.focus();
+          if (restoreEl.isConnected !== false) restoreEl.focus({ preventScroll: true });
         } catch (ignore) {}
       }
     }
@@ -360,7 +360,7 @@
         return;
       }
 
-      var btn = target.closest('[data-rack-open]');
+      var btn = target.closest('button[data-rack-open]');
       if (!btn) return;
       ev.preventDefault();
       if (isOpen && btn.classList && btn.classList.contains('rackbtn')) {
@@ -416,7 +416,7 @@
         var wearPromise =
           global.ui && typeof global.ui.wearFromRack === 'function'
             ? Promise.resolve(global.ui.wearFromRack(msg.garment, wearOptions))
-            : Promise.resolve({ ok: false, code: 'ui_unavailable', message: 'Mirror is not ready yet.' });
+            : Promise.resolve({ ok: false, code: 'ui_unavailable', message: 'Дзеркало ще готується.' });
 
         wearPromise.then(
           function (res) {
@@ -444,7 +444,7 @@
                 token: activeNavToken,
                 ok: false,
                 code: (res && res.code) || 'wear_failed',
-                message: (res && res.message) || 'Could not load piece into mirror'
+                message: (res && res.message) || 'Не вдалося додати річ. Спробуйте ще раз.'
               });
             }
           },
@@ -459,7 +459,7 @@
               token: activeNavToken,
               ok: false,
               code: 'wear_failed',
-              message: (err && err.message) || 'Could not load piece into mirror'
+              message: (err && err.message) || 'Не вдалося додати річ. Спробуйте ще раз.'
             });
           }
         );
@@ -511,7 +511,7 @@
     };
   }
 
-  if (document.readyState === 'loading') {
+  if (document.readyState === 'loading' && !document.querySelector('[data-rack-layer]')) {
     document.addEventListener('DOMContentLoaded', initRackShell);
   } else {
     initRackShell();
