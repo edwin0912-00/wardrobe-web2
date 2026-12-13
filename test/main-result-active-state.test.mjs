@@ -50,7 +50,7 @@ test('persistent chrome exposes the actual system release identifier', () => {
 test('Fashion Shoot renders each approved frame while the remaining slots are still running', () => {
   assert.match(ui, /progressiveShoot = kind === 'shoot'[\s\S]*?readyCount > 0/);
   assert.match(ui, /function shootProgressFrame\(result, caption, state\)/);
-  assert.match(ui, /Готові кадри вже збережені/);
+  assert.match(ui, /Ready frames are already saved/);
   assert.match(css, /\.shoot-progress__rail\s*\{[^}]*grid-template-columns:\s*repeat\(5,/);
 });
 
@@ -72,7 +72,7 @@ test('libraries and progressive Fashion Shoot use server previews while download
 });
 
 test('Fashion Video keeps the style contract server-owned without exposing its production inputs', () => {
-  assert.match(ui, /Оберіть відеостиль/);
+  assert.match(ui, /Choose a film style/);
   assert.match(ui, /videoCapability/);
   assert.match(ui, /inputContract: option\.inputContract/);
   assert.doesNotMatch(ui, /visualpick__contract/);

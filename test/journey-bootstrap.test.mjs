@@ -264,8 +264,8 @@ test('mobile requests sound automatically and retries on the first natural gestu
     { type: 'start', ratio: 0.5 },
     { type: 'start', ratio: 0.5 },
   ]);
-  assert.doesNotMatch(html, /звук:\s*торкніться/i);
-  assert.match(html, /soundBtn\.textContent = state\.muted \? 'без звуку' : 'звук'/);
+  assert.doesNotMatch(html, /звук:\s*торкніться|sound:\s*tap/i);
+  assert.match(html, /soundBtn\.textContent = state\.muted \? 'Muted' : 'Sound'/);
   assert.match(html, /soundBtn\.setAttribute\('aria-pressed', String\(!state\.muted\)\)/);
 });
 

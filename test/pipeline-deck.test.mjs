@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const SOURCE_SHA256 = '9c914b405fe2909d3ce43635da62f3b681e8dd7f103bb2a7ff0129d08cc94352';
+const SOURCE_SHA256 = '113bf975e3969f96005e086076c6756d09d10cf5fb7a1ce97e37de55074f62fd';
 
 const [sourceBytes, source, adapter, page, surfaces, css, mobileCss] = await Promise.all([
   readFile(new URL('../b/zeely-pipeline-clients.html', import.meta.url)),
@@ -16,12 +16,10 @@ const [sourceBytes, source, adapter, page, surfaces, css, mobileCss] = await Pro
 ]);
 
 test('the laptop source is vendored byte-for-byte from the approved handoff', () => {
-  assert.equal(sourceBytes.byteLength, 811512);
+  assert.equal(sourceBytes.byteLength, 1060202);
   assert.equal(createHash('sha256').update(sourceBytes).digest('hex'), SOURCE_SHA256);
-  assert.match(source, /<title>wardrobe — Pipeline<\/title>/);
-  assert.equal((source.match(/<section\b[^>]*\bclass="[^"]*\bpanel\b/g) || []).length, 11);
-  assert.match(source, /data-name="Acceptance"/);
-  assert.match(source, /404 bridge → visible alert/);
+  assert.match(source, /<title>WARDROBE — Technical Architecture<\/title>/);
+  assert.equal((source.match(/<section\b[^>]*\bclass="[^"]*\bpanel\b/g) || []).length, 10);
   assert.match(source, /id="deck"/);
   assert.match(source, /type="application\/json" id="node-specs"/);
   assert.match(source, /id="drawer"/);
@@ -54,7 +52,7 @@ test('the adapter is same-origin, SHA-bound, and fails closed without an iframe'
 });
 
 test('the cinematic handoff stops on the measured laptop and scrolls in that projected node', () => {
-  assert.match(page, /<script src="pipeline-deck\.js"><\/script>/);
+  assert.match(page, /<script src="pipeline-deck\.js(?:\?v=[^"]+)?"><\/script>/);
   assert.match(page, /pipelineDeck = WardrobePipelineDeck\.create/);
   assert.match(page, /pipelineDeck\.ready\.then/);
   assert.match(page, /mountLaptop\(pipelineDeck\.host\)/);

@@ -11,7 +11,7 @@
   'use strict';
 
   var SOURCE_URL = 'zeely-pipeline-clients.html?v=20261213-n1';
-  var SOURCE_SHA256 = '5843df1cb5c456ea6b4176221435a8ba979ded79c6156fb1fab6379a6085add6';
+  var SOURCE_SHA256 = '113bf975e3969f96005e086076c6756d09d10cf5fb7a1ce97e37de55074f62fd';
 
   function clamp01(value) {
     value = Number(value);
@@ -46,6 +46,7 @@
     return css + '\n' + [
       ':host{display:block;position:relative;width:100%;height:100%;overflow:hidden;background:#080B10;color:#E6ECF4;} ',
       '.bar-nav{display:none !important;} ',
+      '.hint{display:none !important;} ',
       '.deck{width:100%;height:100%;overflow-y:auto;overscroll-behavior:contain;} ',
       '.panel{min-height:100%;} ',
       '.bar,.prog,.dots,.hint{position:absolute;} ',

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const EXPECTED_HOW_SHA256 = '5843df1cb5c456ea6b4176221435a8ba979ded79c6156fb1fab6379a6085add6';
+const EXPECTED_HOW_SHA256 = '113bf975e3969f96005e086076c6756d09d10cf5fb7a1ce97e37de55074f62fd';
 const CYRILLIC_RE = /[А-Яа-яЁёІіЇїЄєҐґ]/;
 
 const [howBytes, howHtml, deckJs, indexHtml, uiJs] = await Promise.all([
@@ -132,17 +132,24 @@ test('HOW deck SHA-256 matches canonical Astra-approved HTML and pipeline-deck.j
   );
 });
 
-test('HOW deck has zero Higgsfield mentions and zero Cyrillic', () => {
+test('HOW deck has zero Higgsfield mentions, zero Cyrillic, and zero external HTTP(S) URLs', () => {
   const higgsfieldMatches = howHtml.match(/higgsfield/gi) || [];
   assert.equal(higgsfieldMatches.length, 0, `Expected 0 higgsfield occurrences, found ${higgsfieldMatches.length}`);
   assert.equal(CYRILLIC_RE.test(howHtml), false, 'HOW deck must contain zero Cyrillic characters');
+  assert.doesNotMatch(howHtml, /(?:src|href)=["']https?:/i, 'HOW deck must be 100% self-contained with zero external URLs');
+  assert.doesNotMatch(howHtml, /<nav\b[^>]*class="bar-nav"/i, 'Embedded HOW deck must not include cross-site .bar-nav markup');
 });
 
-test('pipeline-deck.js hides .bar-nav inside ShadowRoot and b/index.html cache-busts HOW assets', () => {
+test('pipeline-deck.js hides .bar-nav and .hint inside ShadowRoot and b/index.html cache-busts HOW assets', () => {
   assert.match(
     deckJs,
     /\.bar-nav\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/,
     'b/pipeline-deck.js ShadowRoot CSS must unconditionally hide .bar-nav'
+  );
+  assert.match(
+    deckJs,
+    /\.hint\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/,
+    'b/pipeline-deck.js ShadowRoot CSS must unconditionally hide .hint so Panel 01 metrics stay unobstructed'
   );
   assert.match(
     indexHtml,
@@ -391,6 +398,10 @@ test('behavioral: pipeline-deck.js verifies canonical HOW SHA-256 and injects .b
   assert.ok(
     appendedStyles.some((css) => /\.bar-nav\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/.test(css)),
     'ShadowRoot stylesheet must hide .bar-nav with display:none !important'
+  );
+  assert.ok(
+    appendedStyles.some((css) => /\.hint\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/.test(css)),
+    'ShadowRoot stylesheet must hide .hint with display:none !important'
   );
 });
 

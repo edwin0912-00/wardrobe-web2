@@ -25,7 +25,7 @@ test('browser observability is narrow, same-origin, and loaded before the UI bri
 
 test('a bridge module bootstrap failure is visible and emits only a safe code', () => {
   assert.match(html, /data-bridge-status role="alert" aria-live="assertive" hidden/);
-  assert.match(html, /Не вдалося підключити генерацію\. Оновіть сторінку\./);
+  assert.match(html, /Could not connect to the generation service\. Please refresh the page\./);
   assert.match(html, /setAttribute\('data-bridge', 'unavailable'\)/);
   assert.match(html, /setAttribute\('data-bridge-code', 'module-load'\)/);
   assert.match(html, /wardrobe:bridge-bootstrap-failed/);

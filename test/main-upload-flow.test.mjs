@@ -35,7 +35,7 @@ test('main site uses beta-style drag validation, depth-safe highlights, and five
 
 test('upload preparation gates generation and exposes a recoverable presentation message', () => {
   assert.match(ui, /preparingFiles/);
-  assert.match(ui, /Не вдалося підготувати це фото/);
+  assert.match(ui, /Could not prepare this photo/);
   assert.match(ui, /role="alert"/);
   assert.match(ui, /if \(!hasMain\(\) \|\| !hasItems\(\) \|\| pending \|\| preparingFiles\) return/);
 });

@@ -44,7 +44,7 @@ test('portrait mobile promotes one active mirror into a usable attention plane',
   assert.match(ui, /matchMedia\('\(max-width: 767px\) and \(orientation: portrait\)'\)/);
   assert.match(ui, /function syncMobileAttention/);
   assert.match(ui, /data-ui-focus/);
-  assert.match(ui, /Додати своє фото/);
+  assert.match(ui, /Add your photo/);
   assert.match(ui, /role="button" tabindex="0"/);
   assert.match(mobileCss, /@media \(max-width: 767px\) and \(orientation: portrait\)/);
   assert.match(mobileCss, /\.mobile-attention > \.glass/);
@@ -87,8 +87,8 @@ test('right mirror owns orb, result actions and the 40-second live expansion', (
 
 test('Real-time Look has one actionable incomplete-look explanation for API handoff', () => {
   assert.match(ui, /LIVE_LOOK_INCOMPLETE_COPY/);
-  assert.match(ui, /Збережений аватар \+ одна нова річ/);
-  assert.match(ui, /крупне фото обличчя \+ лише капелюх/);
+  assert.match(ui, /A saved avatar plus one new garment works/);
+  assert.match(ui, /new face close-up plus only a hat is not enough/);
   assert.match(ui, /setLiveError/);
   assert.match(ui, /data-live-return/);
   assert.match(css, /\.orbfield--error/);
@@ -167,7 +167,7 @@ test('a first failed look exposes recovery before the empty-look waiting orb', (
   );
   assert.match(renderShow, /failureWindow\(actionError\)/);
   assert.match(ui, /data-retry-action/);
-  assert.match(ui, /Спробувати ще/);
+  assert.match(ui, /Try again/);
   assert.match(ui, /actionFailurePresentation\(/,
     'terminal bridge failure code, copy and next action must reach the recovery mirror');
   assert.match(ui, /failureDiagnostic\(/,
@@ -178,9 +178,9 @@ test('a first failed look exposes recovery before the empty-look waiting orb', (
     'a rejected source file must return to the garment picker, not fake a generator retry');
   assert.match(ui, /IMAGE_TOO_SMALL/,
     'a thumbnail rejected by the input contract must return to the picker, not retry generation');
-  assert.match(ui, /ПОТРІБНЕ УТОЧНЕННЯ/,
+  assert.match(ui, /NEEDS ADJUSTMENT/,
     'input contract failures need a correction state rather than the generic orb');
-  assert.match(ui, /Замінити фото/);
+  assert.match(ui, /Replace photo/);
   assert.match(ui, /function hydrateUploadedItemPreviews/,
     'accepted run garment previews must replace volatile object-URL thumbnails');
   assert.match(ui, /serverPreview: Boolean/,
@@ -190,7 +190,7 @@ test('a first failed look exposes recovery before the empty-look waiting orb', (
 test('TV and laptop use the measured surface module', () => {
   assert.match(html, /screen-surface-math\.js/);
   assert.match(html, /screen-surfaces\.js/);
-  assert.match(html, /<script src="pipeline-deck\.js"><\/script>/);
+  assert.match(html, /<script src="pipeline-deck\.js(?:\?v=[^"]+)?"><\/script>/);
   assert.match(html, /zeely-pipeline-clients\.html/);
   assert.match(html, /calibrationUrl:\s*'screen-calibration\.json'/);
   assert.match(html, /WardrobePipelineDeck\.create/);
