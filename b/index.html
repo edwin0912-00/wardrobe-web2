@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uk">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
 </head>
 <body>
 
-<a class="skip" href="/#journey">До взаємодії</a>
+<a class="skip" href="/#journey">Skip to interactive mirror</a>
 
 <!-- The backend bridge is a blocking product dependency, not a decorative enhancement.
      A missing module used to disappear inside a caught dynamic-import error, leaving the
@@ -22,7 +22,7 @@
      and deliberately free of provider internals: the browser acceptance test forces the
      module to 404 and requires this exact fail-closed state. -->
 <div class="bridge-status" data-bridge-status role="alert" aria-live="assertive" hidden>
-  Не вдалося підключити генерацію. Оновіть сторінку.
+  Could not connect to the generation service. Please refresh the page.
 </div>
 
 <div class="progress" aria-hidden="true"></div>
@@ -37,7 +37,7 @@
   <div class="loader__files" data-loader-files></div>
 </div>
 
-<div class="mark"><span>WARDROBE</span><span class="mark__build sr-only" data-build aria-label="Системний номер білду">BUILD —</span></div>
+<div class="mark"><span>WARDROBE</span><span class="mark__build sr-only" data-build aria-label="System build identifier">BUILD —</span></div>
 
 <main class="stage" id="journey" data-stage data-leg="0" data-station="0">
   <!-- No src attributes on purpose. loader.js downloads each master itself so the bar can
@@ -94,10 +94,10 @@
          apertures across seg2 and seg3. LaptopScreenSurface stays empty and hidden until the owner
          supplies the real pipeline HTML; one DOM tree will then be projectively bound to
          the measured display quad and later inherit scroll. -->
-    <aside class="tv-surface" data-tv-surface aria-label="Галерея результатів" aria-hidden="true" hidden>
+    <aside class="tv-surface" data-tv-surface aria-label="Results gallery" aria-hidden="true" hidden>
       <div class="tv-surface__content" data-tv-gallery></div>
     </aside>
-    <section class="laptop-surface" data-laptop-surface aria-label="Історія створення" aria-hidden="true" hidden>
+    <section class="laptop-surface" data-laptop-surface aria-label="How it works" aria-hidden="true" hidden>
       <div class="laptop-surface__page" data-laptop-page></div>
     </section>
   </div>
@@ -116,9 +116,9 @@
          the viewer, no promise, nothing about the product. Each line describes what is
          physically on screen during its own leg — the rail of clothes, the materials of the
          room, the mirrors, the way out — which is what keeps it film rather than marketing. -->
-    <h1 class="copy__line" data-on="0">Речі чекають довше за людей</h1>
-    <p class="copy__line" data-on="1">Бетон, дуб, шовк — і більше нікого</p>
-    <p class="copy__line" data-on="2">Дзеркало не поспішає</p>
+    <h1 class="copy__line" data-on="0">Garments wait longer than people</h1>
+    <p class="copy__line" data-on="1">Concrete, oak, silk — and no one else</p>
+    <p class="copy__line" data-on="2">The mirror does not hurry</p>
   </div>
 
 </main>
@@ -129,46 +129,46 @@
      spatial transition back to the mirror. -->
 <div class="live-overlay" data-live-overlay role="dialog" aria-modal="true"
      aria-labelledby="live-title" aria-hidden="true" hidden>
-  <h2 class="sr-only" id="live-title">Лайв-примірка</h2>
+  <h2 class="sr-only" id="live-title">Live try-on</h2>
   <video class="live-overlay__video" data-live-fullscreen autoplay playsinline muted></video>
   <div class="live-overlay__time" aria-hidden="true"><i></i></div>
-  <p class="live-overlay__status" data-live-status aria-live="polite">Дзеркало відкрите</p>
-  <button class="live-overlay__start" type="button" data-live-start hidden>Почати live</button>
-  <button class="live-overlay__close" type="button" data-live-close>Закрити</button>
+  <p class="live-overlay__status" data-live-status aria-live="polite">Mirror is open</p>
+  <button class="live-overlay__start" type="button" data-live-start hidden>Start live</button>
+  <button class="live-overlay__close" type="button" data-live-close>Close</button>
 </div>
 
-<section class="rack-layer" data-rack-layer role="dialog" aria-modal="true" aria-label="Гардероб" aria-hidden="true" hidden>
-  <button class="rack-layer__close" type="button" data-rack-close aria-label="Закрити гардероб">Закрити</button>
+<section class="rack-layer" data-rack-layer role="dialog" aria-modal="true" aria-label="Wardrobe" aria-hidden="true" hidden>
+  <button class="rack-layer__close" type="button" data-rack-close aria-label="Close wardrobe">Close</button>
   <div class="rack-layer__fallback" data-rack-fallback role="status" aria-live="polite" aria-hidden="true" hidden>
-    <p class="rack-layer__fallback-msg" data-rack-fallback-msg>Гардероб завантажується довше, ніж зазвичай.</p>
+    <p class="rack-layer__fallback-msg" data-rack-fallback-msg>Wardrobe is taking longer than usual to load.</p>
     <div class="rack-layer__fallback-actions">
-      <button class="rack-layer__action" type="button" data-rack-retry>Спробувати ще раз</button>
-      <button class="rack-layer__action" type="button" data-rack-fallback-25d>Простий перегляд</button>
-      <button class="rack-layer__action rack-layer__action--ghost" type="button" data-rack-close>Закрити</button>
+      <button class="rack-layer__action" type="button" data-rack-retry>Try again</button>
+      <button class="rack-layer__action" type="button" data-rack-fallback-25d>Simple view</button>
+      <button class="rack-layer__action rack-layer__action--ghost" type="button" data-rack-close>Close</button>
     </div>
   </div>
-  <iframe class="rack-layer__frame" data-rack-frame title="WARDROBE Гардероб" allow="autoplay"></iframe>
+  <iframe class="rack-layer__frame" data-rack-frame title="WARDROBE Rack" allow="autoplay"></iframe>
 </section>
 
 <div class="legs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="hud" data-readout hidden>—</div>
-<nav class="chrome-actions" aria-label="Навігація">
+<nav class="chrome-actions" aria-label="Navigation">
   <button class="rackbtn" type="button" data-rack-open aria-haspopup="dialog" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 6a2.4 2.4 0 1 1 3.6 2.1Q12 8.8 12 10l9.5 6.4a1 1 0 0 1-.55 1.83H3.05a1 1 0 0 1-.55-1.83L12 10"/></svg>Гардероб
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 6a2.4 2.4 0 1 1 3.6 2.1Q12 8.8 12 10l9.5 6.4a1 1 0 0 1-.55 1.83H3.05a1 1 0 0 1-.55-1.83L12 10"/></svg>Wardrobe
   </button>
   <button class="looks" type="button" data-looks disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h13v16H7zM4 6v16h13"/></svg>Образи
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h13v16H7zM4 6v16h13"/></svg>Looks
   </button>
   <button class="how" type="button" data-how disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>Як це працює
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>How it works
   </button>
-  <button class="sound" type="button" data-sound aria-pressed="true" aria-label="Звук">звук</button>
+  <button class="sound" type="button" data-sound aria-pressed="true" aria-label="Sound">Sound</button>
 </nav>
 <div class="rack-notice" role="status" hidden></div>
 <div class="gate" role="status" aria-live="polite">
-  <i></i><b data-gate-text>Завантажте медіа цього кроку, щоб іти далі</b>
+  <i></i><b data-gate-text>Complete this step to continue</b>
 </div>
-<div class="scroll-cue"><span class="cue-wheel">Прокрутіть до дзеркала</span><span class="cue-touch">Проведіть угору</span><svg class="scroll-cue__arrow" viewBox="0 0 20 30" aria-hidden="true"><path d="M10 1v27m-6-6 6 6 6-6"/></svg></div>
+<div class="scroll-cue"><span class="cue-wheel">Scroll to the mirror</span><span class="cue-touch">Swipe up</span><svg class="scroll-cue__arrow" viewBox="0 0 20 30" aria-hidden="true"><path d="M10 1v27m-6-6 6 6 6-6"/></svg></div>
 
 
 <div data-track></div>
@@ -179,11 +179,11 @@
 <script src="../master-cutout.js"></script>
 <script src="../screen-surface-math.js"></script>
 <script src="../screen-surfaces.js"></script>
-<script src="pipeline-deck.js"></script>
+<script src="pipeline-deck.js?v=20261213-n1"></script>
 <script src="../engine.js"></script>
 <script src="../client-observer.js"></script>
 <script src="../test-audit-client.js"></script>
-<script src="../ui.js?v=20261212-mvp2&ui=3"></script>
+<script src="../ui.js?v=20261212-mvp2&ui=4"></script>
 <script>
   // Keep the entire rack off the first-film network path, including its controller.
   (function () {
@@ -205,7 +205,7 @@
       pending = trigger;
       trigger.setAttribute('aria-busy', 'true');
       feedback = setTimeout(function () {
-        notice.textContent = 'Відкриваємо гардероб…';
+        notice.textContent = 'Opening wardrobe…';
         notice.hidden = false;
       }, 400);
       if (request) return;
@@ -225,7 +225,7 @@
         request = null;
         if (!pending) return;
         clearIntent();
-        notice.textContent = 'Гардероб недоступний. Спробуйте ще раз.';
+        notice.textContent = 'Wardrobe is unavailable. Please try again.';
         notice.hidden = false;
         feedback = setTimeout(clearIntent, 5000);
       };
@@ -530,7 +530,7 @@
      * but we never turn that browser policy into a second required UI action. */
     soundBtn.setAttribute('aria-pressed', String(!state.muted));
     soundBtn.dataset.playback = playing ? 'playing' : (state.muted ? 'muted' : 'starting');
-    soundBtn.textContent = state.muted ? 'без звуку' : 'звук';
+    soundBtn.textContent = state.muted ? 'Muted' : 'Sound';
   }
 
   function armSoundStateAfterGesture() {
@@ -649,9 +649,9 @@
     barEl.style.transform = 'scaleX(' + p.ratio + ')';
     var pct = Math.round(p.ratio * 100);
     pctEl.textContent = (pct < 10 ? '0' : '') + pct;
-    bytesEl.textContent = mb(p.loaded) + ' / ' + mb(p.total) + ' МБ';
+    bytesEl.textContent = mb(p.loaded) + ' / ' + mb(p.total) + ' MB';
     filesEl.textContent = p.files.filter(function (f) { return f.done; }).length +
-                          ' / ' + p.files.length + ' файлів';
+                          ' / ' + p.files.length + ' files';
   }
 
   var loadStartedAt = performance.now();
@@ -671,7 +671,7 @@
   }, { firstWave: FIRST_WAVE }).then(function (res) {
     if (res.unmeasurable.length) {
       /* Never let an unmeasured file hide inside a full-looking bar. */
-      bytesEl.textContent += ' · без розміру: ' + res.unmeasurable.length;
+      bytesEl.textContent += ' · unknown size: ' + res.unmeasurable.length;
     }
 
     /* Hand the downloaded bytes to the elements. Nothing is fetched twice. */
@@ -733,17 +733,17 @@
      * Failures here are non-fatal by design: the first room already works. */
     window.rest = REST.length ? WardrobeLoader.load(REST, function (p) {
       var done = p.files.filter(function (f) { return f.done; }).length;
-      bytesEl.textContent = 'решта фільму ' + mb(p.loaded) + ' / ' + mb(p.total) + ' МБ · ' +
+      bytesEl.textContent = 'remaining film ' + mb(p.loaded) + ' / ' + mb(p.total) + ' MB · ' +
                             done + '/' + p.files.length;
       var blobs = {};
       p.files.forEach(function (f) { if (f.blobUrl) blobs[f.url] = f.blobUrl; });
       handOver(blobs);
     }).then(function (r2) {
       handOver(r2.blobs);
-      bytesEl.textContent = 'фільм у памʼяті · ' + mb(r2.bytes) + ' МБ';
+      bytesEl.textContent = 'film in memory · ' + mb(r2.bytes) + ' MB';
       return r2;
     }).catch(function (err) {
-      bytesEl.textContent = 'решта фільму не дозавантажилась: ' + err.message;
+      bytesEl.textContent = 'remaining film failed to load: ' + err.message;
     }) : Promise.resolve({ blobs: {}, bytes: 0, unmeasurable: [], files: [] });
 
     /* Warm caches may jump directly from 0 to 100. They use the same threshold path,
@@ -847,10 +847,10 @@
         return window.ui ? window.ui.canAdvance(leg) : true;
       },
       legs: [
-        { id: 0, name: 'диван → два дзеркала' },
-        { id: 1, name: 'дзеркала → телевізор' },
-        { id: 2, name: 'телевізор → ноутбук' },
-        { id: 3, name: 'наїзд на монітор' }
+        { id: 0, name: 'sofa → two mirrors' },
+        { id: 1, name: 'mirrors → television' },
+        { id: 2, name: 'television → laptop' },
+        { id: 3, name: 'push in on screen' }
       ]
     });
 
@@ -868,7 +868,7 @@
     if (window.WardrobePipelineDeck && screenSurfaces) {
       pipelineDeck = WardrobePipelineDeck.create({
         surface: screenSurfaces,
-        sourceUrl: 'zeely-pipeline-clients.html',
+        sourceUrl: 'zeely-pipeline-clients.html?v=20261213-n1',
         /* A natural fling can cross the measured 14.145s stop in one browser frame.
          * The deck must not acquire the gesture or lock the projected laptop until this
          * promise has brought the one cinematic clock back to that exact measured frame.
@@ -1063,8 +1063,8 @@
        being confidently wrong. */
     var gateText = document.querySelector('[data-gate-text]');
     var GATE_COPY = {
-      loading: 'Готуємо наступну кімнату',
-      closed:  'Завершіть цей крок, щоб іти далі'
+      loading: 'Preparing the next room',
+      closed:  'Complete this step to continue'
     };
     function reflectGate() {
       var s = document.documentElement.getAttribute('data-gate');
@@ -1111,17 +1111,17 @@
         window.score.setMuted(false);
         window.score.unlock();
         soundBtn.setAttribute('aria-pressed', 'true');
-        soundBtn.textContent = 'звук';
+        soundBtn.textContent = 'Sound';
         return;
       }
       window.score.unlock();
       var m = window.score.toggleMute();
       soundBtn.setAttribute('aria-pressed', String(!m));
-      soundBtn.textContent = m ? 'без звуку' : 'звук';
+      soundBtn.textContent = m ? 'Muted' : 'Sound';
     });
   }).catch(function (err) {
     /* A failed load must say so on the loader rather than hanging at 97 percent. */
-    bytesEl.textContent = 'не завантажилось: ' + err.message;
+    bytesEl.textContent = 'load failed: ' + err.message;
   });
 })();
 </script>

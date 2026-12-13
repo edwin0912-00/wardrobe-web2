@@ -10,8 +10,8 @@
 (function (global) {
   'use strict';
 
-  var SOURCE_URL = 'zeely-pipeline-clients.html';
-  var SOURCE_SHA256 = '9c914b405fe2909d3ce43635da62f3b681e8dd7f103bb2a7ff0129d08cc94352';
+  var SOURCE_URL = 'zeely-pipeline-clients.html?v=20261213-n1';
+  var SOURCE_SHA256 = '5843df1cb5c456ea6b4176221435a8ba979ded79c6156fb1fab6379a6085add6';
 
   function clamp01(value) {
     value = Number(value);
@@ -45,6 +45,7 @@
       .replace(/(^|[}\s])body\s*\{/g, '$1:host{');
     return css + '\n' + [
       ':host{display:block;position:relative;width:100%;height:100%;overflow:hidden;background:#080B10;color:#E6ECF4;} ',
+      '.bar-nav{display:none !important;} ',
       '.deck{width:100%;height:100%;overflow-y:auto;overscroll-behavior:contain;} ',
       '.panel{min-height:100%;} ',
       '.bar,.prog,.dots,.hint{position:absolute;} ',
@@ -103,7 +104,7 @@
     host.className = 'pipeline-deck-host';
     host.tabIndex = 0;
     host.setAttribute('role', 'region');
-    host.setAttribute('aria-label', 'Історія створення');
+    host.setAttribute('aria-label', 'How WARDROBE works');
     var shadow = host.attachShadow ? host.attachShadow({ mode: 'open' }) : null;
     var deck = null;
     /*
@@ -161,7 +162,7 @@
       var panel = document.createElement('div');
       panel.className = 'pipeline-deck-error';
       panel.setAttribute('role', 'status');
-      panel.textContent = message || 'Історія створення недоступна';
+      panel.textContent = message || 'Technical overview unavailable';
       shadow.appendChild(style);
       shadow.appendChild(panel);
     }
@@ -187,7 +188,7 @@
     function load() {
       if (!shadow) {
         loadError = new Error('ShadowRoot is unavailable');
-        errorPanel('Цей екран потребує сучасного браузера');
+        errorPanel('This screen requires a modern browser');
         return Promise.reject(loadError);
       }
       return fetch(sourceUrl).then(function (response) {
@@ -231,7 +232,7 @@
         return controller;
       }).catch(function (error) {
         loadError = error;
-        errorPanel('Історія створення недоступна');
+        errorPanel('Technical overview unavailable');
         throw error;
       });
     }

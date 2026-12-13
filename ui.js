@@ -49,10 +49,10 @@
    * is still a simulated client, but the incoming API adapter can hand this error to
    * `setLiveError()` and the viewer will see the same answer as in beta. */
   var LIVE_LOOK_INCOMPLETE_COPY = Object.freeze({
-    title: 'Потрібен повний зафіксований образ',
-    body: 'Для нової людини потрібні верх або цільний одяг, низ або цільний одяг і взуття.',
-    detail: 'Збережений аватар + одна нова річ — можна: решта locked речей береться з цього образу. Нове крупне фото обличчя + лише капелюх — недостатньо.',
-    action: 'Обери повний збережений образ або додай відсутні частини.'
+    title: 'A complete locked look is required',
+    body: 'A new person needs a top or one-piece, a bottom or one-piece, and footwear.',
+    detail: 'A saved avatar plus one new garment works: the remaining locked pieces come from that look. A new face close-up plus only a hat is not enough.',
+    action: 'Choose a complete saved look or add the missing pieces.'
   });
 
   function liveLookErrorCopy(error) {
@@ -62,44 +62,44 @@
       return LIVE_LOOK_INCOMPLETE_COPY;
     }
     return {
-      title: 'Real-time Look недоступний',
-      body: message || 'Не вдалося відкрити зафіксований образ.',
+      title: 'Real-time Look unavailable',
+      body: message || 'Could not open the locked look.',
       detail: '',
-      action: 'Повернутися до образу і спробувати ще раз.'
+      action: 'Return to the look and try again.'
     };
   }
 
   /* The three places where the viewer is asked something, in travel order. Named for the
    * place, because that is what the canon fixes — the surface follows the room. */
   var STEPS = [
-    { id: 'person', label: 'ВИ',     title: 'Ваше фото', cta: 'Обрати речі' },
-    { id: 'items',  label: 'РЕЧІ',   title: 'Ваші речі', cta: 'Створити образ' },
-    { id: 'looks',  label: 'ОБРАЗИ', title: 'Ваш образ',        cta: 'Ще один образ' }
+    { id: 'person', label: 'YOU',      title: 'Your photo',  cta: 'Choose garments' },
+    { id: 'items',  label: 'GARMENTS', title: 'Your pieces', cta: 'Create look' },
+    { id: 'looks',  label: 'LOOKS',    title: 'Your look',   cta: 'Another look' }
   ];
 
   /* Secondary path only — for someone with nothing to photograph. */
   var PRESET_ITEMS = [
-    'вовняний джемпер', 'бавовняна сорочка', 'лляні штани', 'вовняні брюки',
-    'широкі джинси', 'довге пальто', 'вʼязаний кардиган', 'шкіряні лофери', 'білі кеди'
+    'wool sweater', 'cotton shirt', 'linen trousers', 'wool trousers',
+    'wide-leg jeans', 'long coat', 'knit cardigan', 'leather loafers', 'white sneakers'
   ];
   /* Draft presentation data. The beta adapter will replace these arrays with the
    * server-owned preset catalogues without changing the mirror components. No provider,
    * model or price language belongs in this layer. */
   var BACKGROUND_OPTIONS = [
-    { id: 'apartment', name: 'Ця квартира', note: 'тепле дерево · спокійне світло', visual: 'apartment' },
-    { id: 'concrete', name: 'Бетонна галерея', note: 'графічний простір · мʼяка тінь', visual: 'concrete' },
-    { id: 'morning-city', name: 'Ранкове місто', note: 'повітря · холодне скло', visual: 'city' },
-    { id: 'neutral-studio', name: 'Нейтральна студія', note: 'чистий фон · точний колір', visual: 'studio' }
+    { id: 'apartment', name: 'This apartment', note: 'warm wood · calm light', visual: 'apartment' },
+    { id: 'concrete', name: 'Concrete gallery', note: 'graphic space · soft shadow', visual: 'concrete' },
+    { id: 'morning-city', name: 'Morning city', note: 'open air · cool glass', visual: 'city' },
+    { id: 'neutral-studio', name: 'Neutral studio', note: 'clean backdrop · true color', visual: 'studio' }
   ];
   var SHOOT_STYLES = [
-    { id: 'soft-light', name: 'Мʼяке світло', note: 'тихий портрет · природна шкіра', visual: 'soft' },
-    { id: 'architecture', name: 'Архітектура', note: 'лінії · масштаб · чітка форма', visual: 'architecture' },
-    { id: 'signature', name: 'Авторський', note: 'референси з вашої фотосесії', visual: 'signature' }
+    { id: 'soft-light', name: 'Soft light', note: 'quiet portrait · natural skin', visual: 'soft' },
+    { id: 'architecture', name: 'Architecture', note: 'lines · scale · crisp form', visual: 'architecture' },
+    { id: 'signature', name: 'Signature', note: 'references from your shoot', visual: 'signature' }
   ];
   var VIDEO_STYLES = [
-    { id: 'air', name: 'Повітря', note: 'тканина · повільний рух', visual: 'air' },
-    { id: 'walk', name: 'Крок', note: 'рух уперед · жива камера', visual: 'walk' },
-    { id: 'light', name: 'Світло', note: 'відблиск · тінь · зміна часу', visual: 'light' }
+    { id: 'air', name: 'Air', note: 'fabric · slow motion', visual: 'air' },
+    { id: 'walk', name: 'Walk', note: 'forward stride · live camera', visual: 'walk' },
+    { id: 'light', name: 'Light', note: 'reflection · shadow · shifting hour', visual: 'light' }
   ];
   var BACKGROUNDS = BACKGROUND_OPTIONS.map(function (option) { return option.name; });
 
@@ -117,10 +117,10 @@
    * button is gone because this sentence already covers it — the approved layout has four
    * actions, not five. */
   var ACTS = {
-    shoot: ['Фотосесія',  'Оберіть стиль фотосесії'],
-    fash:  ['Фешн-відео', 'Оберіть стиль відео'],
-    bg:    ['Новий фон',  'Оберіть тло для фото або відео'],
-    live:  ['Примірка',   'Увімкніть камеру для живої примірки']
+    shoot: ['Photoshoot',   'Choose an editorial photoshoot style'],
+    fash:  ['Fashion film', 'Choose a fashion film style'],
+    bg:    ['New scene',    'Choose a scene for photo or film'],
+    live:  ['Live try-on',  'Open the camera for a live mirror try-on']
   };
   var ACT_ORDER = ['shoot', 'fash', 'bg', 'live'];
 
@@ -571,15 +571,15 @@
     }
 
     var SAVED_CATEGORY_TITLE = {
-      outerwear: 'Верхній одяг',
-      top: 'Верх',
-      bottom: 'Низ',
-      one_piece: 'Сукня',
-      dress: 'Сукня',
-      footwear: 'Взуття',
-      headwear: 'Головний убір',
-      shoes: 'Взуття',
-      accessory: 'Аксесуар'
+      outerwear: 'Outerwear',
+      top: 'Top',
+      bottom: 'Bottom',
+      one_piece: 'Dress',
+      dress: 'Dress',
+      footwear: 'Footwear',
+      headwear: 'Headwear',
+      shoes: 'Footwear',
+      accessory: 'Accessory'
     };
 
     var MAX_SAVED_LOOK_CACHE_ENTRIES = 6;
@@ -665,7 +665,7 @@
       if (key) {
         return 'Saved ' + key.replace(/[_-]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
       }
-      return 'Річ ' + ((Number(order) || 0) + 1);
+      return 'Piece ' + ((Number(order) || 0) + 1);
     }
 
     function normalizeRackSavedUrl(rawUrl) {
@@ -930,7 +930,7 @@
             var lit = look.items[ii];
             var litUrl = lit && (lit.previewUrl || lit.url);
             if (!lit || !litUrl || lit.fromStudioRack) continue;
-            var litRawName = lit.name || ('Річ ' + (ii + 1));
+            var litRawName = lit.name || ('Piece ' + (ii + 1));
             var litClean = litRawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || litRawName;
             out.push({
               id: lit.id || ('look-item-' + (look.lookId || look.id || li) + '-' + ii),
@@ -1058,7 +1058,7 @@
         ? options.signal
         : null;
       if (wearInFlight || preparingFiles || demoLoading || pending || (bridge && typeof bridgeWorking === 'function' && bridgeWorking())) {
-        return Promise.resolve({ ok: false, code: 'busy', message: 'Зачекайте, поки завершиться завантаження або примірка.' });
+        return Promise.resolve({ ok: false, code: 'busy', message: 'Please wait until the current upload or try-on finishes.' });
       }
       if (!garment || typeof garment !== 'object') {
         return Promise.resolve({ ok: false, code: 'invalid_garment', message: 'Invalid garment selection.' });
@@ -1094,7 +1094,7 @@
             return Promise.resolve({
               ok: false,
               code: 'missing_upload',
-              message: 'Цієї речі вже немає у дзеркалі.'
+              message: 'This piece is no longer in the mirror.'
             });
           }
 
@@ -1113,7 +1113,7 @@
             return Promise.resolve({
               ok: false,
               code: 'capacity_full',
-              message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+              message: 'All five slots are full. Remove one piece in the mirror first.'
             });
           }
 
@@ -1192,7 +1192,7 @@
               return {
                 ok: false,
                 code: 'capacity_full',
-                message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+                message: 'All five slots are full. Remove one piece in the mirror first.'
               };
             }
             var recheckFinal = findExistingSavedInDraft();
@@ -1201,7 +1201,7 @@
               return {
                 ok: false,
                 code: 'capacity_full',
-                message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+                message: 'All five slots are full. Remove one piece in the mirror first.'
               };
             }
             releasePendingLookOwnership();
@@ -1338,7 +1338,7 @@
         return Promise.resolve({
           ok: false,
           code: 'capacity_full',
-          message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+          message: 'All five slots are full. Remove one piece in the mirror first.'
         });
       }
 
@@ -1418,7 +1418,7 @@
           return {
             ok: false,
             code: 'capacity_full',
-            message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+            message: 'All five slots are full. Remove one piece in the mirror first.'
           };
         }
 
@@ -1429,7 +1429,7 @@
           return {
             ok: false,
             code: 'capacity_full',
-            message: 'Усі п’ять місць зайняті. Спершу приберіть одну річ у дзеркалі.'
+            message: 'All five slots are full. Remove one piece in the mirror first.'
           };
         }
 
@@ -1460,7 +1460,7 @@
       }).catch(function (err) {
         var cancelled = isAborted() || (err && err.name === 'AbortError');
         if (!cancelled && myOpSeq === wearOpSeq) {
-          uploadError = (err && err.message) || 'Could not load piece from 4D Rack';
+          uploadError = (err && err.message) || 'Could not load piece from wardrobe';
         }
         releaseLocks();
         return cancelled
@@ -1677,13 +1677,13 @@
     }
     function bridgeCopy() {
       if (!bridgeState) return '';
-      if (bridgeState.availability === 'auth_required') return 'Ця частина простору ще закрита';
-      if (bridgeState.availability !== 'ready') return 'Ця частина простору ще готується';
-      return bridgeState.phase === 'needs_input' ? 'Оберіть речі'
-           : bridgeState.phase === 'waiting_for_approval' ? 'Останній погляд перед продовженням'
-           : bridgeState.phase === 'recovering' ? 'Повертаємося до результату'
-           : bridgeState.phase === 'uploading' ? 'Приймаємо матеріали'
-           : 'Створюємо результат';
+      if (bridgeState.availability === 'auth_required') return 'This part of the space is currently closed';
+      if (bridgeState.availability !== 'ready') return 'Preparing the fitting room';
+      return bridgeState.phase === 'needs_input' ? 'Choose garments'
+           : bridgeState.phase === 'waiting_for_approval' ? 'One last look before continuing'
+           : bridgeState.phase === 'recovering' ? 'Restoring your result'
+           : bridgeState.phase === 'uploading' ? 'Receiving your photos'
+           : 'Creating your result';
     }
 
     function notifyGateChange() { if (typeof opts.onGateChange === 'function') opts.onGateChange(); }
@@ -1719,7 +1719,7 @@
             category: (item && item.category) || null,
             material: (item && item.material) || null,
             fromStudioRack: !!(item && item.fromStudioRack),
-            name: item && item.name || 'Річ',
+            name: item && item.name || 'Piece',
             file: item && item.file || null
           };
         })
@@ -2030,7 +2030,7 @@
       return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-    function plural(n, one, few, many) { return n === 1 ? one : n < 5 ? few : many; }
+    function plural(n, one, few, many) { return n === 1 ? one : (many || few || one); }
     function scene(key, content) {
       return '<div class="mirror-scene" data-scene="' + esc(key) + '">' + content + '</div>';
     }
@@ -2039,14 +2039,14 @@
       if (!hasMain() || !hasItems() || pending || preparingFiles) return;
       presetsOpen = false;
       if (adapterLoading || adapterUnavailable) {
-        actionError = { kind: 'look', message: 'Ця частина простору ще готується' };
+        actionError = { kind: 'look', message: 'Preparing the fitting room' };
         render(); notifyGateChange();
         return;
       }
 
       if (bridge) {
         if (!bridgeReady() || !bridge.canStartLook || !bridge.canStartLook()) {
-          actionError = { kind: 'look', message: bridgeCopy() || 'Ця частина простору ще готується' };
+          actionError = { kind: 'look', message: bridgeCopy() || 'Preparing the fitting room' };
           render(); notifyGateChange();
           return;
         }
@@ -2055,7 +2055,7 @@
         var outfitText = items.filter(function (item) { return !item.file; })
           .map(function (item) { return item.name; }).join(', ');
         if (!garmentFiles.length && !outfitText.trim()) {
-          actionError = { kind: 'look', message: 'Оберіть хоча б одну річ або додайте її фото' };
+          actionError = { kind: 'look', message: 'Choose at least one piece or upload its photo' };
           render(); notifyGateChange();
           return;
         }
@@ -2089,7 +2089,7 @@
         return;
       }
 
-      actionError = { kind: 'look', message: 'Ця частина простору ще готується' };
+      actionError = { kind: 'look', message: 'Preparing the fitting room' };
       render(); notifyGateChange();
     }
 
@@ -2126,7 +2126,7 @@
           observed: garment.observed || local.observed || null,
           material: local.material || null,
           fromStudioRack: !!local.fromStudioRack,
-          name: local.name || garment.observed && garment.observed.garment_type || 'Річ',
+          name: local.name || garment.observed && garment.observed.garment_type || 'Piece',
           url: preview,
           previewUrl: preview,
           file: local.file || null,
@@ -2211,14 +2211,14 @@
             actionError = null;
             lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
               code: 'FIRST_APPEARANCE_NEEDS_INPUT',
-              message: 'Образ уже зібраний. Спробуємо ще раз, щоб завершити його повністю?',
+              message: 'Your look is assembled. Try once more to complete the final check?',
               retryable: true,
             }) : null;
             if (typeof opts.onLookReady === 'function') opts.onLookReady();
           } else if (selected === at && step === 2) {
             lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
               code: 'FIRST_APPEARANCE_NEEDS_INPUT',
-              message: 'Образ уже зібраний. Спробуємо ще раз, щоб завершити його повністю?',
+              message: 'Your look is assembled. Try once more to complete the final check?',
               retryable: true,
             }) : null;
           }
@@ -2299,8 +2299,8 @@
      * itself is the evidence then, and "замінити" takes over as the one word that matters. */
     function photoSlot(kind, label, note) {
       var p = person[kind];
-      var action = p ? (kind === 'main' ? 'Замінити фото' : 'Замінити портрет')
-                     : kind === 'main' ? 'Додати своє фото' : 'Додати портрет';
+      var action = p ? (kind === 'main' ? 'Replace photo' : 'Replace portrait')
+                     : kind === 'main' ? 'Add your photo' : 'Add portrait';
       return '<label class="pslot pslot--' + kind + (p ? ' pslot--has' : '') +
         '" for="io-' + kind + '" role="button" tabindex="0" aria-label="' + action + '">' +
         (p ? '<img class="pslot__img" src="' + (p.previewUrl || p.url) + '" alt="">'
@@ -2312,9 +2312,9 @@
     }
 
     function uploadNotice() {
-      if (preparingFiles) return '<p class="upload-helper upload-helper--busy" role="status">Готуємо фото…</p>';
+      if (preparingFiles) return '<p class="upload-helper upload-helper--busy" role="status">Preparing photo…</p>';
       if (uploadError) return '<p class="upload-helper upload-helper--error" role="alert">' + esc(uploadError) + '</p>';
-      return '<p class="upload-helper">JPG, PNG, WebP, AVIF або HEIC</p>';
+      return '<p class="upload-helper">JPG, PNG, WebP, AVIF, or HEIC</p>';
     }
 
     function askPerson() {
@@ -2322,16 +2322,16 @@
        * rejected it outright — so this slot now asks for a photo, not a stance. `full` stays
        * the internal name only because hasMain()/gates elsewhere key on it; nothing here
        * tells the viewer how to stand or frame themselves. */
-      return '<p class="glass__lede person-intro">Оберіть фото для примірки. Окремий портрет допоможе точніше передати риси обличчя.</p>' +
+      return '<p class="glass__lede person-intro">Choose a photo to try on. An optional portrait helps preserve facial detail.</p>' +
         '<div class="pslots">' +
-          photoSlot('main', 'Додати своє фото', '') +
-          photoSlot('face', 'Портрет', 'за бажанням') +
+          photoSlot('main', 'Add your photo', '') +
+          photoSlot('face', 'Portrait', 'optional') +
         '</div>' + uploadNotice() +
         (person.main && person.main.name === DEMO_STUDIO_MODEL.name
-          ? '<p class="sample-selected">Вибрано студійне фото</p>'
+          ? '<p class="sample-selected">Studio photo selected</p>'
           : '<div class="demo-row">' +
           '<button class="secondary demo-cta" type="button" data-demo-person>' +
-            (hasMain() ? 'Обрати студійне фото' : 'Спробувати зі студійним фото') +
+            (hasMain() ? 'Use studio photo' : 'Try with studio photo') +
           '</button></div>');
     }
 
@@ -2347,22 +2347,22 @@
           ? '<div class="slot" data-filled="1">' +
               (it.url ? '<img class="slot__img" src="' + (it.previewUrl || it.url) + '" alt="">'
                       : '<span class="slot__ph">' + esc(it.name) + '</span>') +
-              '<button class="slot__x" type="button" data-remove="' + i + '" aria-label="Прибрати річ ' + (i + 1) + '">×</button>' +
+              '<button class="slot__x" type="button" data-remove="' + i + '" aria-label="Remove piece ' + (i + 1) + '">×</button>' +
             '</div>'
-          : '<label class="slot slot--drop" data-filled="0" for="io-items" role="button" tabindex="0" aria-label="Додати річ ' + (i + 1) + '">' +
+          : '<label class="slot slot--drop" data-filled="0" for="io-items" role="button" tabindex="0" aria-label="Add piece ' + (i + 1) + '">' +
               '<span class="slot__empty">' + (i + 1) + '</span></label>';
       }
-      var upload = '<p class="glass__lede">Додайте фото речей або оберіть їх у гардеробі. До п’яти речей на образ.</p>' +
+      var upload = '<p class="glass__lede">Add garment photos or pick from the wardrobe. Up to five pieces per look.</p>' +
         '<div class="slots slots--big">' + cells + '</div>' +
         '<input id="io-items" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif" multiple hidden' + (full ? ' disabled' : '') + '>' +
         uploadNotice();
       return (presetsOpen
-        ? '<p class="glass__lede">Оберіть речі зі списку. Додано ' + items.length + ' із ' + MAX_ITEMS + '.</p>'
+        ? '<p class="glass__lede">Choose pieces from the list. ' + items.length + ' of ' + MAX_ITEMS + ' added.</p>'
         : upload) +
         '<div class="item-choices">' +
-          (presetsOpen ? '' : '<button class="secondary rack-link" type="button" data-rack-open aria-haspopup="dialog">Відкрити гардероб</button>') +
+          (presetsOpen ? '' : '<button class="secondary rack-link" type="button" data-rack-open aria-haspopup="dialog">Open wardrobe</button>') +
           '<button class="secondary" type="button" data-presets aria-expanded="' + (presetsOpen ? 'true' : 'false') + '">' +
-            (presetsOpen ? 'До моїх речей' : 'Обрати зі списку') + '</button>' +
+            (presetsOpen ? 'Back to my pieces' : 'Choose from list') + '</button>' +
         '</div>' +
         (presetsOpen
           ? '<div class="tray">' + PRESET_ITEMS.map(function (o, i) {
@@ -2375,17 +2375,17 @@
           : '');
     }
 
-    /* Small counts read as words in running Ukrainian text ("три речі"), not digits —
+    /* Small counts read as words in running prose ("three pieces"), not digits —
      * matches the approved picture, which never puts a numeral in a sentence. */
-    var NUM_WORDS = ['', 'одна', 'дві', 'три', 'чотири', 'пʼять', 'шість'];
+    var NUM_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
     function numWord(n) { return NUM_WORDS[n] || String(n); }
 
     function lookLede(l) {
       if (!l) return '';
-      if (l.saved && (!l.items || !l.items.length)) return 'Збережений образ із вашого профілю.';
+      if (l.saved && (!l.items || !l.items.length)) return 'Saved look from your profile.';
       var count = Array.isArray(l.items) ? l.items.length : 0;
-      var parts = [numWord(count) + ' ' + plural(count, 'річ', 'речі', 'речей')];
-      if (person.face) parts.push('ваше обличчя');
+      var parts = [numWord(count) + ' ' + plural(count, 'piece', 'pieces', 'pieces')];
+      if (person.face) parts.push('your portrait');
       var s = parts.join(', ') + '.';
       return s.charAt(0).toUpperCase() + s.slice(1);
     }
@@ -2398,7 +2398,7 @@
     function askLookThumbs() {
       var cells = looks.map(function (l, i) {
         var thumb = lookDisplayUrl(l, 'thumbnail') || (l.items[0] && (l.items[0].previewUrl || l.items[0].url));
-        return '<button class="lookthumb" type="button" aria-label="Образ ' + (i + 1) + '" data-select="' + i + '"' +
+        return '<button class="lookthumb" type="button" aria-label="Look ' + (i + 1) + '" data-select="' + i + '"' +
           ' aria-pressed="' + (i === selected ? 'true' : 'false') + '">' +
           (thumb ? '<img class="lookthumb__img" src="' + thumb + '" alt="">' : '') +
           (i === selected ? '<span class="lookthumb__active" aria-hidden="true">●</span>' : '') +
@@ -2410,14 +2410,14 @@
     function copyPrivateDeliveryUrl(value, control) {
       if (!value) return;
       var absolute = new URL(value, global.location.href).href;
-      var original = control && control.textContent || 'Копіювати посилання';
+      var original = control && control.textContent || 'Copy link';
       var copied = function () {
         if (!control) return;
-        control.textContent = 'Скопійовано';
+        control.textContent = 'Copied';
         global.setTimeout(function () { control.textContent = original; }, 1800);
       };
       var failed = function () {
-        if (control) control.textContent = 'Не вдалося скопіювати';
+        if (control) control.textContent = 'Could not copy';
       };
       if (global.navigator && global.navigator.clipboard && global.navigator.clipboard.writeText) {
         global.navigator.clipboard.writeText(absolute).then(copied).catch(failed);
@@ -2448,16 +2448,16 @@
       if (!scenes.length && !shoots.length && !videos.length && !restoreErrors.length) return '';
       var sceneCards = scenes.map(function (delivery, index) {
         var result = delivery && delivery.result || {};
-        var label = delivery && delivery.preset && (delivery.preset.ui_name_uk || delivery.preset.preset_id)
-          || 'Збережений фон';
+        var label = delivery && delivery.preset && (delivery.preset.ui_name_en || delivery.preset.ui_name_uk || delivery.preset.preset_id)
+          || 'Saved scene';
         return '<article class="saved-material saved-material--scene">' +
           '<button type="button" class="saved-material__open" data-open-saved-background="' + index + '">' +
             (result.previewUrl || result.mediaUrl
               ? '<img src="' + esc(result.previewUrl || result.mediaUrl) + '" alt="" loading="lazy" decoding="async">'
-              : '<span class="saved-material__placeholder">Ф</span>') +
+              : '<span class="saved-material__placeholder">S</span>') +
             '<span>' + esc(label) + '</span>' +
           '</button>' +
-          (result.downloadUrl ? '<div class="saved-material__actions"><a href="' + esc(result.downloadUrl) + '" download>Завантажити</a></div>' : '') +
+          (result.downloadUrl ? '<div class="saved-material__actions"><a href="' + esc(result.downloadUrl) + '" download>Download</a></div>' : '') +
         '</article>';
       }).join('');
       var shootCards = shoots.map(function (delivery, index) {
@@ -2467,17 +2467,17 @@
         if (delivery && delivery.recovery) {
           return '<article class="saved-material saved-material--shoot saved-material--recovering">' +
             '<span class="saved-material__open" aria-live="polite">' +
-              '<span class="saved-material__placeholder">Ф</span>' +
-              '<span>Фотосесія · відновлюємо матеріали</span>' +
+              '<span class="saved-material__placeholder">P</span>' +
+              '<span>Photoshoot · restoring frames</span>' +
             '</span>' +
           '</article>';
         }
-        var label = 'Фотосесія · ' + (result.readyCount || frames.filter(function (frame) {
+        var label = 'Photoshoot · ' + (result.readyCount || frames.filter(function (frame) {
           return frame && frame.imageUrl;
-        }).length) + ' з ' + (result.expectedCount || 5) + ' кадрів';
+        }).length) + ' of ' + (result.expectedCount || 5) + ' frames';
         return '<article class="saved-material saved-material--shoot">' +
           '<button type="button" class="saved-material__open" data-open-saved-shoot="' + index + '">' +
-            (lead ? '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="" loading="lazy" decoding="async">' : '<span class="saved-material__placeholder">Ф</span>') +
+            (lead ? '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="" loading="lazy" decoding="async">' : '<span class="saved-material__placeholder">P</span>') +
             '<span>' + esc(label) + '</span>' +
           '</button>' +
         '</article>';
@@ -2490,19 +2490,19 @@
             (result.posterUrl
               ? '<img src="' + esc(result.posterUrl) + '" alt="" loading="lazy" decoding="async">'
               : '<span class="saved-material__placeholder">▶</span>') +
-            '<span>Fashion-відео</span>' +
+            '<span>Fashion film</span>' +
           '</button>' +
           '<div class="saved-material__actions">' +
-            '<a href="' + esc(download) + '" download>Завантажити</a>' +
-            '<button type="button" data-copy-delivery-url="' + esc(result.mediaUrl || '') + '">Копіювати посилання</button>' +
+            '<a href="' + esc(download) + '" download>Download</a>' +
+            '<button type="button" data-copy-delivery-url="' + esc(result.mediaUrl || '') + '">Copy link</button>' +
           '</div>' +
         '</article>';
       }).join('');
       var notes = [];
-      if (videos.length) notes.push('Посилання на відео приватне: працює лише в цьому профілі.');
-      if (restoreErrors.length) notes.push('Частину матеріалів ще відновлюємо. Уже завантажені не приховано.');
-      return '<section class="saved-materials" aria-label="Збережені матеріали образу">' +
-        '<div class="saved-materials__head">Збережені матеріали</div>' +
+      if (videos.length) notes.push('Video links are private and work only in this profile.');
+      if (restoreErrors.length) notes.push('Some materials are still restoring. Already loaded items remain visible.');
+      return '<section class="saved-materials" aria-label="Saved look materials">' +
+        '<div class="saved-materials__head">Saved materials</div>' +
         '<div class="saved-materials__grid">' + sceneCards + shootCards + videoCards + '</div>' +
         (notes.length ? '<p class="saved-materials__note">' + esc(notes.join(' ')) + '</p>' : '') +
       '</section>';
@@ -2552,10 +2552,10 @@
 
     function pickerCopy(kind) {
       return kind === 'shoot'
-        ? { eyebrow: 'ФОТОСЕСІЯ', title: 'Оберіть стиль', note: 'Пʼять кадрів з одного світла й настрою.' }
+        ? { eyebrow: 'PHOTOSHOOT', title: 'Choose a style', note: 'Five frames unified by one light and mood.' }
         : kind === 'fash'
-        ? { eyebrow: 'ФЕШН-ВІДЕО', title: 'Оберіть відеостиль', note: 'Стиль задає монтаж, рух, камеру, простір і світло.' }
-        : { eyebrow: 'НОВИЙ ФОН', title: 'Оберіть простір', note: 'Образ залишиться тим самим — зміниться світло навколо.' };
+        ? { eyebrow: 'FASHION FILM', title: 'Choose a film style', note: 'The style sets the edit, motion, camera, space, and light.' }
+        : { eyebrow: 'NEW SCENE', title: 'Choose a space', note: 'Your look stays the same — only the space and light change.' };
     }
 
     /* One family for all visual choices: the whole tile is the hit area, the selected
@@ -2569,14 +2569,14 @@
         var videoReason = bridgeState && bridgeState.videoCapability && bridgeState.videoCapability.reason_code;
         var unavailable = kind === 'fash'
           ? (videoReason === 'FASHION_VIDEO_REFERENCE_PACK_REQUIRED'
-            ? 'Для цього образу ще немає повного перевіреного video reference pack.'
-            : 'Для цього образу зараз немає доступного перевіреного відеостилю.')
-          : 'Для цього образу зараз немає готового стилю фотосесії.';
+            ? 'This look does not yet have a verified video reference pack.'
+            : 'No verified film style is currently available for this look.')
+          : 'No styles are currently available for this look.';
         return scene('picker-' + kind,
           '<div class="glass__eyebrow">' + copy.eyebrow + '</div>' +
           '<div class="glass__h">' + copy.title + '</div>' +
           '<p class="glass__lede pickerlede">' + esc(unavailable) + '</p>' +
-          '<button class="secondary pickerback" type="button" data-picker-back>Назад до образу</button>');
+          '<button class="secondary pickerback" type="button" data-picker-back>Back to look</button>');
       }
       var choices = options.map(function (option, index) {
         var selectedIndex = kind === 'shoot' ? look.shootStyle
@@ -2600,7 +2600,7 @@
           '<span class="visualpick__media" data-visual="' + esc(option.visual) + '" aria-hidden="true">' +
             preview + '</span>' +
           '<span class="visualpick__copy"><b>' + esc(option.name) + '</b><small>' + esc(option.note || (kind === 'fash'
-            ? (option.presentationSurface === 'tv' ? 'відтвориться на телевізорі' : 'відтвориться у дзеркалі') : '')) + '</small></span>' +
+            ? (option.presentationSurface === 'tv' ? 'plays on the television' : 'plays in the mirror') : '')) + '</small></span>' +
         '</button>';
       }).join('');
       return scene('picker-' + kind,
@@ -2608,7 +2608,7 @@
         '<div class="glass__h">' + copy.title + '</div>' +
         '<p class="glass__lede pickerlede">' + copy.note + '</p>' +
         '<div class="visualpicks" data-picker="' + kind + '">' + choices + '</div>' +
-        '<button class="secondary pickerback" type="button" data-picker-back>Назад до образу</button>');
+        '<button class="secondary pickerback" type="button" data-picker-back>Back to look</button>');
     }
 
     function formatPicker(kind) {
@@ -2618,24 +2618,24 @@
       if (kind === 'fash') return visualPicker('fash');
       var option = selectedOption(kind, current());
       return scene('format-' + kind,
-        '<div class="glass__eyebrow">' + pickerCopy(kind).eyebrow + ' · ФОРМАТ</div>' +
-        '<div class="glass__h">Де дивимось?</div>' +
+        '<div class="glass__eyebrow">' + pickerCopy(kind).eyebrow + ' · FORMAT</div>' +
+        '<div class="glass__h">Where to view?</div>' +
         '<p class="glass__lede pickerlede">' + (option ? esc(option.name) + '. ' : '') +
-          'Формат визначає поверхню готового результату.</p>' +
+          'Format chooses the surface for the finished result.</p>' +
         '<div class="formatpicks">' +
           '<button class="formatpick" type="button" data-aspect="16:9">' +
             '<span class="formatpick__shape" data-format="wide" aria-hidden="true"></span>' +
-            '<span><b>16:9</b><small>на телевізорі</small></span></button>' +
+            '<span><b>16:9</b><small>on the television</small></span></button>' +
           '<button class="formatpick" type="button" data-aspect="9:16">' +
             '<span class="formatpick__shape" data-format="portrait" aria-hidden="true"></span>' +
-            '<span><b>9:16</b><small>у дзеркалі</small></span></button>' +
+            '<span><b>9:16</b><small>in the mirror</small></span></button>' +
         '</div>' +
-          '<button class="secondary pickerback" type="button" data-format-back>Назад до стилів</button>');
+          '<button class="secondary pickerback" type="button" data-format-back>Back to styles</button>');
     }
 
     var CATEGORY_NAMES = {
-      outerwear: 'верхній одяг', top: 'верх', bottom: 'низ', one_piece: 'цільний образ',
-      footwear: 'взуття', headwear: 'головний убір', bag: 'сумка', accessory: 'аксесуар'
+      outerwear: 'outerwear', top: 'top', bottom: 'bottom', one_piece: 'one-piece',
+      footwear: 'footwear', headwear: 'headwear', bag: 'bag', accessory: 'accessory'
     };
 
     function garmentChoicePanel() {
@@ -2654,38 +2654,38 @@
             '</span><span class="visualpick__copy"><b>' + esc(option.label) + '</b></span></button>';
         }).join('');
         var noun = CATEGORY_NAMES[choice.category] || choice.category;
-        return '<div class="glass__eyebrow">ОБЕРІТЬ · ' + esc(noun) + '</div>' +
+        return '<div class="glass__eyebrow">CHOOSE · ' + esc(noun) + '</div>' +
           '<div class="visualpicks">' + options + '</div>';
       }).join('');
       return scene('garment-choice',
-        '<div class="glass__h">Яку річ залишаємо?</div>' +
-        '<p class="glass__lede pickerlede">Знайшли кілька речей одного типу. Оберіть одну — образ продовжиться з цього місця.</p>' +
+        '<div class="glass__h">Which piece stays?</div>' +
+        '<p class="glass__lede pickerlede">Found multiple pieces of the same type. Choose one to continue building your look.</p>' +
         groups +
         '<button class="glass__cta" type="button" data-garment-continue data-blocked="' + (complete ? '0' : '1') +
-          '">Продовжити</button>');
+          '">Continue</button>');
     }
 
     function inputRecoveryPanel() {
       var message = bridgeState && bridgeState.run && bridgeState.run.message ||
-        'Для цього образу потрібне інше фото.';
+        'This look requires a different photo.';
       return scene('look-needs-input',
-        '<div class="glass__eyebrow">ПОТРІБНЕ УТОЧНЕННЯ</div>' +
-        '<div class="glass__h">Спробуємо інше фото</div>' +
+        '<div class="glass__eyebrow">NEEDS ADJUSTMENT</div>' +
+        '<div class="glass__h">Try another photo</div>' +
         '<p class="glass__lede">' + esc(message) + '</p>' +
-        '<button class="glass__cta" type="button" data-look-reset>Повернутися до фото</button>');
+        '<button class="glass__cta" type="button" data-look-reset>Back to photos</button>');
     }
 
     function shootApprovalPanel() {
       var shoot = bridgeState && bridgeState.shoot;
       var hero = shoot && shoot.status === 'HERO_PENDING_APPROVAL';
       return scene('shoot-approval',
-        '<div class="glass__eyebrow">ФОТОСЕСІЯ</div>' +
-        '<div class="glass__h">' + (hero ? 'Перший кадр готовий' : 'Стиль готовий') + '</div>' +
+        '<div class="glass__eyebrow">PHOTOSHOOT</div>' +
+        '<div class="glass__h">' + (hero ? 'First frame ready' : 'Style ready') + '</div>' +
         '<p class="glass__lede">' + (hero
-          ? 'Подивіться на напрям і продовжте серію.'
-          : 'Світло, ритм і композиція зібрані. Запускаємо зйомку.') + '</p>' +
+          ? 'Review the direction and continue the series.'
+          : 'Light, rhythm, and composition are set. Ready to begin the shoot.') + '</p>' +
         '<button class="glass__cta" type="button" data-shoot-approve>' +
-          (hero ? 'Продовжити' : 'Розпочати фотозйомку') + '</button>');
+          (hero ? 'Continue' : 'Start photoshoot') + '</button>');
     }
 
     function renderAskLook() {
@@ -2706,15 +2706,15 @@
         return;
       }
       askRoot.innerHTML = scene('looks',
-        '<div class="glass__h">Образ ' + (selected + 1) + '</div>' +
-        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>Обрано</div>' +
+        '<div class="glass__h">Look ' + (selected + 1) + '</div>' +
+        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>Selected</div>' +
         '<p class="glass__lede">' + esc(lookLede(l)) + '</p>' +
-        '<div class="looklabel">Ваші образи</div>' +
+        '<div class="looklabel">Your looks</div>' +
         '<div class="lookthumbs">' + askLookThumbs() + '</div>' +
         savedMaterialsLibrary(l) +
-        '<button class="secondary" type="button" data-edit-items>Змінити речі</button>' +
+        '<button class="secondary" type="button" data-edit-items>Change pieces</button>' +
         (mobileLookChooser
-          ? '<button class="secondary mobile-look-return" type="button" data-close-look-picker>До образу</button>'
+          ? '<button class="secondary mobile-look-return" type="button" data-close-look-picker>Back to look</button>'
           : ''));
       applyEnabled();
     }
@@ -2756,9 +2756,9 @@
         '<div class="glass__h">' + s.title + '</div>' +
         '<div class="askbody">' + body + '</div>' +
         '<div class="step-actions">' +
-          (step > 0 ? '<button class="glass__cta glass__cta--ghost" type="button" data-back>Назад</button>' : '') +
+          (step > 0 ? '<button class="glass__cta glass__cta--ghost" type="button" data-back>Back</button>' : '') +
           '<button class="glass__cta" type="button" data-next data-blocked="' + (blocked ? '1' : '0') + '">' +
-            (pending ? 'Створюємо…' : s.cta) +
+            (pending ? 'Creating…' : s.cta) +
           '</button>' +
         '</div>' +
         '<p class="glass__hint" data-hint></p>' +
@@ -2886,7 +2886,7 @@
           { transform: 'none', opacity: 1, borderRadius: '0px' }
         ], { duration: 440, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'both' });
       }
-      setLiveStatus('Дзеркало відкрите');
+      setLiveStatus('Mirror is open');
       if (liveStart) liveStart.hidden = !canStartServerLive();
       if (liveClose) liveClose.focus();
       setLiveTimer(LIVE_MAX_MS);
@@ -2904,7 +2904,7 @@
     function startServerLive() {
       if (!stream || liveTransport || liveSwitchInFlight || !canStartServerLive()) return;
       if (liveStart) { liveStart.disabled = true; liveStart.hidden = false; }
-      setLiveStatus('Налаштовуємо відображення');
+      setLiveStatus('Setting up live mirror');
       import('./adapters/live-realtime.mjs').then(function (mod) {
         if (!stream || liveTransport) return null;
         return mod.startRealtimeLook({
@@ -2917,7 +2917,7 @@
           onState: function (event) {
             if (!stream) return;
             if (event && event.phase === 'active') {
-              setLiveStatus('Відображення готове');
+              setLiveStatus('Live mirror ready');
               setLiveTimer(Number(event.seconds) * 1000);
             }
           },
@@ -2925,7 +2925,7 @@
             liveTransport = null;
             if (!stream) return;
             setLiveVideo(stream);
-            setLiveStatus('Лишаємось у дзеркалі');
+            setLiveStatus('Staying in local mirror');
             if (liveStart) { liveStart.disabled = false; liveStart.hidden = !canStartServerLive(); }
             setLiveTimer(LIVE_MAX_MS);
           }
@@ -2937,7 +2937,7 @@
       }).catch(function () {
         if (!stream) return;
         setLiveVideo(stream);
-        setLiveStatus('Лишаємось у дзеркалі');
+        setLiveStatus('Staying in local mirror');
         if (liveStart) { liveStart.disabled = false; liveStart.hidden = !canStartServerLive(); }
         setLiveTimer(LIVE_MAX_MS);
       });
@@ -2948,7 +2948,7 @@
       var next = looks[Number(nextIndex)];
       if (!next || !next.saved || !next.lookId || !bridge || !bridgeReady() ||
           typeof bridge.useSavedLook !== 'function') {
-        setLiveStatus('Для дзеркала потрібен збережений образ');
+        setLiveStatus('A saved look is required for the live mirror');
         render();
         return false;
       }
@@ -2964,7 +2964,7 @@
       step = 2;
       liveSwitchInFlight = true;
       stopLiveTransport();
-      setLiveStatus('Змінюємо образ…');
+      setLiveStatus('Switching look…');
       render();
       setLiveVideo(stream);
       notifyGateChange();
@@ -2974,7 +2974,7 @@
       }).then(function () {
         liveSwitchInFlight = false;
         if (!stream) return;
-        setLiveStatus('Новий образ підключено');
+        setLiveStatus('New look connected');
         render();
         setLiveVideo(stream);
         /* The bridge now owns the new immutable white-master reference.  A fresh
@@ -2988,7 +2988,7 @@
         /* Do not resurrect an old transport after an ambiguous bridge failure: that
          * could display the wrong AI outfit under the newly selected name.  The user
          * remains in the honest local mirror and can select again. */
-        setLiveStatus('Не вдалося змінити образ — камера лишається відкритою');
+        setLiveStatus('Could not switch look — camera stays open');
         render();
         setLiveVideo(stream);
         notifyGateChange();
@@ -2998,7 +2998,7 @@
 
     function startCamera() {
       if (stream || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        if (!navigator.mediaDevices) { camError = 'браузер не дає доступу до камери'; render(); }
+        if (!navigator.mediaDevices) { camError = 'browser does not allow camera access'; render(); }
         return;
       }
       liveTrigger = document.activeElement;
@@ -3012,11 +3012,11 @@
           openLiveOverlay();
         })
         .catch(function (err) {
-          /* Say WHICH refusal it was. "Не вдалося" for a denied permission and for an absent
+          /* Say WHICH refusal it was. A generic failure for a denied permission and an absent
            * camera sends the viewer looking in two different wrong places. */
-          camError = err && err.name === 'NotAllowedError' ? 'доступ до камери відхилено'
-                   : err && err.name === 'NotFoundError'   ? 'камери не знайдено'
-                   : 'камера недоступна';
+          camError = err && err.name === 'NotAllowedError' ? 'camera access denied'
+                   : err && err.name === 'NotFoundError'   ? 'no camera found'
+                   : 'camera unavailable';
           render();
         });
     }
@@ -3034,16 +3034,16 @@
         return '<div class="lookframe" data-state="live">' +
             '<video class="lookframe__cam" data-cam autoplay playsinline muted></video>' +
             '<span class="lookframe__cap">' + esc(liveSwitchInFlight
-              ? 'Змінюємо образ…'
+              ? 'Switching look…'
               : BACKGROUNDS[current().bg != null ? current().bg : 0]) + '</span>' +
           '</div>' +
           '<button class="camctl" type="button" data-open-look-picker' +
-            (liveSwitchInFlight ? ' disabled' : '') + '>Змінити образ</button>' +
-          '<button class="camctl" type="button" data-cam-stop>Закрити</button>';
+            (liveSwitchInFlight ? ' disabled' : '') + '>Switch look</button>' +
+          '<button class="camctl" type="button" data-cam-stop>Close</button>';
       }
-      return orbWindow('live', camError || 'Відкрийте дзеркало') +
+      return orbWindow('live', camError || 'Open the mirror') +
         '<button class="camctl" type="button" data-cam-start>' +
-          (camError ? 'Спробувати ще' : 'Відкрити дзеркало') + '</button>';
+          (camError ? 'Try again' : 'Open the mirror') + '</button>';
     }
 
     /* PRODUCT STATE IN, CANONICAL ORB STATE OUT.
@@ -3101,16 +3101,16 @@
     }
 
     function waitingWindow() {
-      if (step === 0) return orbWindow('materials', hasMain() ? 'Фото готове. Оберіть речі' : 'Тут з’явиться ваш образ');
-      if (step === 1) return orbWindow('garments', hasItems() ? 'Речі готові' : 'Чекаємо на речі');
-      return orbWindow('look', 'Створення займає 5–10 хвилин');
+      if (step === 0) return orbWindow('materials', hasMain() ? 'Photo ready. Choose garments' : 'Your look will appear here');
+      if (step === 1) return orbWindow('garments', hasItems() ? 'Pieces ready' : 'Waiting for garments');
+      return orbWindow('look', 'Creation takes 5–10 minutes');
     }
 
     function actionWaitingCopy(kind) {
-      return kind === 'shoot' ? 'Створюємо кадр'
-           : kind === 'fash'  ? 'Знімаємо рух'
-           : kind === 'bg'    ? 'Шукаємо світло'
-           : 'Готуємо результат';
+      return kind === 'shoot' ? 'Creating frames'
+           : kind === 'fash'  ? 'Directing motion'
+           : kind === 'bg'    ? 'Setting the light'
+           : 'Preparing result';
     }
 
     function inputReplacementError(error) {
@@ -3119,10 +3119,8 @@
         error.code === 'INPUT_REPLACEMENT_REQUIRED'));
     }
 
-    /* The bridge/API already translate known recovery states into Ukrainian.
-     * A direct action rejection still reaches this catch path first, so retain
-     * that authored fact instead of overwriting it with a misleading generic
-     * retry. Unknown transport text remains private and falls back safely. */
+    /* Known recovery codes map to clear, provider-neutral English guidance.
+     * Unknown transport text remains private and falls back safely. */
     function publicFailureCode(error) {
       var candidate = error && (error.failureCode || error.failure_code || error.code ||
         error.reasonCode || error.reason_code || error.nextActionReasonCode || error.next_action_reason_code);
@@ -3133,27 +3131,27 @@
     function actionFailureCopy(error) {
       var code = publicFailureCode(error) || '';
       var known = {
-        VIDEO_PROVIDER_JOB_FAILED: 'Higgsfield не зміг завершити цей ролик. Можна запустити нову спробу.',
-        VIDEO_INPUT_MEDIA_IP_CHECK_PENDING: 'Higgsfield ще перевіряє завантажені медіа. Job не створився; спробуйте ще раз через кілька секунд.',
-        VIDEO_AUTOMATIC_RETRY_IN_PROGRESS: 'Сервер уже завершує автоматичну спробу цього відео. Нова генерація не запускалася.',
-        VIDEO_PROVIDER_JOB_NOT_FOUND: 'Higgsfield більше не має цей job. Можна створити нову спробу.',
-        VIDEO_REFERENCE_QA_FAILED: 'Відео не пройшло перевірку заміни героя. Можна запустити нову спробу.'
+        VIDEO_PROVIDER_JOB_FAILED: 'Could not finish this video. You can start a new attempt.',
+        VIDEO_INPUT_MEDIA_IP_CHECK_PENDING: 'Uploaded media is still being verified. Please try again in a few seconds.',
+        VIDEO_AUTOMATIC_RETRY_IN_PROGRESS: 'An automatic retry for this video is already finishing. No new generation was started.',
+        VIDEO_PROVIDER_JOB_NOT_FOUND: 'This video job is no longer available. You can start a new attempt.',
+        VIDEO_REFERENCE_QA_FAILED: 'The video did not pass hero-replacement quality checks. You can start a new attempt.'
       };
-      return known[code] || 'Не вдалося завершити цю дію. Спробуйте ще раз.';
+      return known[code] || 'Could not complete this action. Please try again.';
     }
 
     function actionNextAction(error) {
       var actionCode = String(error && (error.nextActionCode || error.next_action || error.nextAction) || '');
       var known = {
-        REPLACE_INPUT: 'додайте інше фото або ракурс',
-        REMOVE_EXTRA_INPUTS: 'залиште один варіант речі цього типу',
-        RETRY_AVAILABLE: 'можна повторити цю саму спробу',
-        CREATE_NEW_ATTEMPT: 'створіть нову спробу',
-        SELECT_VERIFIED_VIDEO_STYLE: 'оберіть перевірений відеостиль',
-        CREATE_SCENE_FROM_SAVED_LOOK: 'оберіть збережений образ і спробуйте ще раз',
-        RETRY_AFTER_PROVIDER_READY: 'спробуйте ще раз, коли система буде готова',
-        WAIT: 'дочекайтеся наступного оновлення',
-        BLOCK: 'цей результат не можна видати без виправлення'
+        REPLACE_INPUT: 'add a different photo or angle',
+        REMOVE_EXTRA_INPUTS: 'keep one piece of this garment type',
+        RETRY_AVAILABLE: 'you can retry this attempt',
+        CREATE_NEW_ATTEMPT: 'start a new attempt',
+        SELECT_VERIFIED_VIDEO_STYLE: 'choose a verified film style',
+        CREATE_SCENE_FROM_SAVED_LOOK: 'choose a saved look and try again',
+        RETRY_AFTER_PROVIDER_READY: 'try again once the service is ready',
+        WAIT: 'wait for the next update',
+        BLOCK: 'this result cannot be delivered without correction'
       };
       return known[actionCode] || null;
     }
@@ -3169,31 +3167,31 @@
 
     function failureDiagnostic(error) {
       var fragments = [];
-      if (error && error.code) fragments.push('Код: ' + esc(error.code));
-      if (error && error.nextAction) fragments.push('Далі: ' + esc(error.nextAction));
+      if (error && error.code) fragments.push('Code: ' + esc(error.code));
+      if (error && error.nextAction) fragments.push('Next: ' + esc(error.nextAction));
       return fragments.length ? '<div class="failure-diagnostic">' + fragments.join(' · ') + '</div>' : '';
     }
 
     function inputFailureWindow(error) {
       return '<div class="failure-state failure-state--input" role="alert">' +
-        '<div class="glass__eyebrow">ПОТРІБНЕ УТОЧНЕННЯ</div>' +
-        '<div class="glass__h">Оберіть інше фото</div>' +
-        '<p class="glass__lede">' + esc(error && error.message || 'Це фото не можна використати для образу.') + '</p>' +
+        '<div class="glass__eyebrow">NEEDS ADJUSTMENT</div>' +
+        '<div class="glass__h">Choose another photo</div>' +
+        '<p class="glass__lede">' + esc(error && error.message || 'This photo cannot be used for this look.') + '</p>' +
         failureDiagnostic(error) +
         '<div class="recovery-actions">' +
-          '<button class="glass__cta" type="button" data-retry-action>Замінити фото</button>' +
-          '<button class="secondary" type="button" data-cancel-action>До фото</button>' +
+          '<button class="glass__cta" type="button" data-retry-action>Replace photo</button>' +
+          '<button class="secondary" type="button" data-cancel-action>Back to photos</button>' +
         '</div></div>';
     }
 
     function failureWindow(error) {
-      return '<div class="failure-state" role="alert"><div class="glass__eyebrow">Не вдалося завершити</div>' +
-        orbWindow('failed', error.message || 'Спробуємо ще раз') +
+      return '<div class="failure-state" role="alert"><div class="glass__eyebrow">Could not complete</div>' +
+        orbWindow('failed', error.message || 'Try again') +
         failureDiagnostic(error) +
         '<div class="recovery-actions">' +
           '<button class="glass__cta" type="button" data-retry-action>' +
-            'Спробувати ще' + '</button>' +
-          '<button class="secondary" type="button" data-cancel-action>До образу</button>' +
+            'Try again' + '</button>' +
+          '<button class="secondary" type="button" data-cancel-action>Back to look</button>' +
         '</div></div>';
     }
 
@@ -3209,23 +3207,23 @@
       var lead = ready[ready.length - 1] || ready[0] || null;
       var rail = frames.map(function (frame) {
         var status = frame.imageUrl ? 'ready' : String(frame.status || 'QUEUED').toLowerCase();
-        var label = frame.imageUrl ? 'Готово'
-          : status === 'failed' ? 'Повторюємо'
-          : status === 'running' ? 'Створюємо'
-          : status === 'queued' ? 'У черзі'
-          : 'Перевіряємо';
-        return '<div class="shoot-progress__slot" data-state="' + esc(status) + '" aria-label="Кадр ' + frame.index + ': ' + esc(label) + '">' +
+        var label = frame.imageUrl ? 'Ready'
+          : status === 'failed' ? 'Retrying'
+          : status === 'running' ? 'Creating'
+          : status === 'queued' ? 'Queued'
+          : 'Reviewing';
+        return '<div class="shoot-progress__slot" data-state="' + esc(status) + '" aria-label="Frame ' + frame.index + ': ' + esc(label) + '">' +
           (frame.imageUrl
-            ? '<img src="' + esc(frame.previewUrl || frame.imageUrl) + '" alt="Готовий кадр ' + frame.index + '" decoding="async">' +
-              (frame.downloadUrl ? '<a class="shoot-progress__download" href="' + esc(frame.downloadUrl) + '" download>Завантажити</a>' : '')
+            ? '<img src="' + esc(frame.previewUrl || frame.imageUrl) + '" alt="Ready frame ' + frame.index + '" decoding="async">' +
+              (frame.downloadUrl ? '<a class="shoot-progress__download" href="' + esc(frame.downloadUrl) + '" download>Download</a>' : '')
             : '<span class="shoot-progress__slot-label">' + esc(frame.index + ' · ' + label) + '</span>') +
         '</div>';
       }).join('');
       return '<section class="shoot-progress" data-state="' + esc(state) + '" aria-live="polite">' +
         '<div class="shoot-progress__lead">' +
-          (lead ? '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="Готовий кадр ' + lead.index + '" decoding="async">' : '') +
-          '<span class="shoot-progress__count">' + esc((result.readyCount || ready.length) + ' з ' + (result.expectedCount || 5) + ' кадрів готово') + '</span>' +
-          (lead && lead.downloadUrl ? '<a class="shoot-progress__lead-download" href="' + esc(lead.downloadUrl) + '" download>Завантажити кадр</a>' : '') +
+          (lead ? '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="Ready frame ' + lead.index + '" decoding="async">' : '') +
+          '<span class="shoot-progress__count">' + esc((result.readyCount || ready.length) + ' of ' + (result.expectedCount || 5) + ' frames ready') + '</span>' +
+          (lead && lead.downloadUrl ? '<a class="shoot-progress__lead-download" href="' + esc(lead.downloadUrl) + '" download>Download frame</a>' : '') +
         '</div>' +
         '<div class="shoot-progress__rail">' + rail + '</div>' +
         '<span class="shoot-progress__caption">' + esc(caption) + '</span>' +
@@ -3245,15 +3243,15 @@
             (activeResult.posterUrl ? ' poster="' + esc(activeResult.posterUrl) + '"' : '') +
             ' controls playsinline preload="metadata"></video>' +
           '<div class="lookframe__delivery-actions">' +
-            '<a href="' + esc(downloadUrl) + '" download>Завантажити MP4</a>' +
-            '<button type="button" data-copy-delivery-url="' + esc(activeResult.mediaUrl) + '">Копіювати посилання</button>' +
+            '<a href="' + esc(downloadUrl) + '" download>Download MP4</a>' +
+            '<button type="button" data-copy-delivery-url="' + esc(activeResult.mediaUrl) + '">Copy link</button>' +
           '</div>' +
         '</div>';
       }
       var src = activeResult && (activeResult.previewUrl || activeResult.mediaUrl || activeResult.urls && activeResult.urls[0]) ||
         lookDisplayUrl(l) || (!bridge && person.main ? (person.main.previewUrl || person.main.url) : '');
       return '<div class="lookframe" data-state="' + state + '">' +
-        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Ваш образ">' : '') +
+        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Your look">' : '') +
         '<span class="lookframe__cap">' + esc(caption) + '</span>' +
       '</div>';
     }
@@ -3270,7 +3268,7 @@
       var l = current();
       var src = lookDisplayUrl(l);
       return '<div class="lookframe" data-state="ready">' +
-        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Ваш образ">' : '') +
+        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Your look">' : '') +
         '<span class="lookframe__word" aria-hidden="true">WARDROBE</span>' +
       '</div>';
     }
@@ -3300,7 +3298,7 @@
       return '<div class="actwrap">' +
           '<div class="acts">' + row + '</div>' +
           '<div class="actsay" data-actsay>' + say + '</div>' +
-          '<button class="secondary mobile-look-switch" type="button" data-edit-items>Змінити речі</button>' +
+          '<button class="secondary mobile-look-switch" type="button" data-edit-items>Change pieces</button>' +
         '</div>';
     }
 
@@ -3308,7 +3306,7 @@
       var option = view === 'shoot' ? selectedOption('shoot', look)
                  : view === 'video' ? selectedOption('fash', look)
                  : view === 'bg' ? selectedOption('bg', look) : null;
-      return option ? option.name : 'Готовий результат';
+      return option ? option.name : 'Finished result';
     }
 
     function renderShow() {
@@ -3339,7 +3337,7 @@
       }
 
       if (pending) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Створення займає 5–10 хвилин'));
+        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creation takes 5–10 minutes'));
         applyEnabled();
         return;
       }
@@ -3349,7 +3347,7 @@
        * no action row: what a viewer may do with a look is a question about a finished
        * look. This is where the journey rests until a real result arrives. */
       if (!hasResult()) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Створення займає 5–10 хвилин'));
+        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creation takes 5–10 minutes'));
         applyEnabled();
         return;
       }
@@ -3361,8 +3359,8 @@
         showRoot.innerHTML = scene('look-review',
           lookResultFrame() +
           '<div class="review-actions" role="status">' +
-            '<span class="glass__lede">Образ уже зібраний</span>' +
-            '<button class="glass__cta" type="button" data-retry-action>Спробувати ще раз</button>' +
+            '<span class="glass__lede">Your look is assembled</span>' +
+            '<button class="glass__cta" type="button" data-retry-action>Try again</button>' +
           '</div>');
         applyEnabled();
         return;
@@ -3374,9 +3372,9 @@
         && l.actionResults.shoot.readyCount > 0;
       if (progressiveShoot) {
         showRoot.innerHTML = scene('shoot-progress',
-          '<div class="glass__eyebrow">ФОТОСЕСІЯ · У ПРОЦЕСІ</div>' +
+          '<div class="glass__eyebrow">PHOTOSHOOT · IN PROGRESS</div>' +
           resultFrame(resultCaption(l), 'ready') +
-          '<p class="glass__lede">Готові кадри вже збережені. Інші проходять окремі перевірки та повторюються самостійно.</p>');
+          '<p class="glass__lede">Ready frames are already saved. Remaining frames are verified and retried automatically.</p>');
         applyEnabled();
         return;
       }
@@ -3393,20 +3391,20 @@
       /* view 'look' is the approved picture exactly: no eyebrow, no details rows —
        * just the watermarked frame and the action row beneath it. The other views
        * (shoot/video/bg/live) are not what was approved here, so they keep what they had. */
-      var head = view === 'shoot' ? 'Фотозйомка'
-               : view === 'video' ? 'Фешн-відео'
-               : view === 'bg'    ? 'Новий фон'
-               : view === 'live'  ? 'Лайв-примірка' : null;
-      var cap = view === 'live' ? 'Відкрийте дзеркало' : resultCaption(l);
+      var head = view === 'shoot' ? 'Photoshoot'
+               : view === 'video' ? 'Fashion film'
+               : view === 'bg'    ? 'New scene'
+               : view === 'live'  ? 'Live try-on' : null;
+      var cap = view === 'live' ? 'Open the mirror' : resultCaption(l);
 
       showRoot.innerHTML = scene(view,
         (head ? '<div class="glass__eyebrow">' + head + '</div>' : '') +
         (view === 'live' ? liveWindow() : view === 'look' ? lookResultFrame() : resultFrame(cap, 'ready')) +
         (view === 'look' ? '' :
           '<div class="glass__rows glass__rows--show">' +
-            '<div class="glass__row"><span>З речей</span> ' + l.items.length + ' ' +
-              plural(l.items.length, 'річ', 'речі', 'речей') + '</div>' +
-            (l.bg != null ? '<div class="glass__row"><span>Фон</span> ' + esc(BACKGROUNDS[l.bg]) + '</div>' : '') +
+            '<div class="glass__row"><span>Pieces</span> ' + l.items.length + ' ' +
+              plural(l.items.length, 'piece', 'pieces', 'pieces') + '</div>' +
+            (l.bg != null ? '<div class="glass__row"><span>Scene</span> ' + esc(BACKGROUNDS[l.bg]) + '</div>' : '') +
           '</div>') +
         qaEvidenceBlock(l) +
         actionBlocks());
@@ -3439,11 +3437,11 @@
       var hint = askRoot.querySelector('[data-hint]');
       if (hint) {
         hint.textContent = (step === 0 && !hasMain()) ? ''
-                         : (step === 1 && !hasItems()) ? 'Додайте хоча б одну річ'
+                         : (step === 1 && !hasItems()) ? 'Add at least one piece'
                          : (step === 1 && (adapterLoading || adapterUnavailable || (bridge && !bridgeReady())))
-                           ? (bridgeCopy() || 'Готуємо примірочну…')
-                         : preparingFiles ? 'готуємо фото…'
-                         : lock ? 'камера рухається — рішення на зупинці' : '';
+                           ? (bridgeCopy() || 'Preparing the fitting room…')
+                         : preparingFiles ? 'preparing photo…'
+                         : lock ? 'camera in motion — decisions happen at rest' : '';
       }
       syncPanelAccessibility();
     }
@@ -3583,7 +3581,7 @@
       notifyGateChange();
       try {
         var tools = await uploadToolsPromise;
-        if (!tools) throw new Error('Не вдалося підготувати це фото');
+        if (!tools) throw new Error('Could not prepare this photo');
         var accepted = tools.acceptedDroppedImages(files, { multiple: kind === 'items' });
         if (kind === 'items') accepted = accepted.slice(0, Math.max(0, MAX_ITEMS - items.length));
         var prepared = await Promise.all(accepted.map(function (file) { return tools.prepareImageFile(file); }));
@@ -3593,7 +3591,7 @@
         if (task === uploadTaskId) {
           uploadError = error && error.message
             ? error.message
-            : 'Не вдалося підготувати це фото. Оберіть PNG, JPEG, WebP або HEIC.';
+            : 'Could not prepare this photo. Choose PNG, JPEG, WebP, or HEIC.';
         }
       } finally {
         if (task === uploadTaskId) {
@@ -3647,7 +3645,7 @@
       if (bridge) {
         if (!bridgeReady()) {
           pendingAction = null;
-          actionError = { kind: kind, message: bridgeCopy() || 'Ця частина простору ще готується' };
+          actionError = { kind: kind, message: bridgeCopy() || 'Preparing the fitting room' };
           render(); notifyGateChange();
           return;
         }
@@ -3680,7 +3678,7 @@
       }
 
       pendingAction = null;
-      actionError = { kind: kind, message: 'Ця частина простору ще готується' };
+      actionError = { kind: kind, message: 'Preparing the fitting room' };
       render(); notifyGateChange();
     }
 
@@ -3734,7 +3732,7 @@
         render(); notifyGateChange();
         bridge.selectGarments(Object.assign({}, garmentSelections)).catch(function () {
           pending = false;
-          actionError = { kind: 'look', message: 'Не вдалося зберегти вибір' };
+          actionError = { kind: 'look', message: 'Could not save selection' };
           render(); notifyGateChange();
         });
         return;
@@ -3749,7 +3747,7 @@
         if (!bridge || !bridgeReady() || !bridge.approveShoot) return;
         bridge.approveShoot().catch(function () {
           pendingAction = null;
-          actionError = { kind: 'shoot', message: 'Не вдалося продовжити фотозйомку' };
+          actionError = { kind: 'shoot', message: 'Could not continue photoshoot' };
           render(); notifyGateChange();
         });
         return;
@@ -3802,7 +3800,7 @@
         var selectedLook = current();
         if (selectedLook && selectedLook.saved && bridge && bridge.useSavedLook && selectedLook.lookId) {
           bridge.useSavedLook(selectedLook.lookId).catch(function () {
-            actionError = { kind: 'look', message: 'Збережений образ більше недоступний' };
+            actionError = { kind: 'look', message: 'Saved look is no longer available' };
             render(); notifyGateChange();
           });
         }
@@ -3838,7 +3836,7 @@
           awaitingAspect = null;
           view = 'live';
           step = 2;
-          setLiveStatus('Оберіть інший збережений образ');
+          setLiveStatus('Choose another saved look');
           render();
           setLiveVideo(stream);
           notifyGateChange();
@@ -4223,7 +4221,7 @@
       showFailure: function (kind, message) {
         if (kind !== 'shoot' && kind !== 'fash' && kind !== 'bg') kind = 'look';
         pendingAction = null;
-        actionError = { kind: kind, message: message || 'Спробуємо ще раз' };
+        actionError = { kind: kind, message: message || 'Try again' };
         render(); notifyGateChange();
       },
       steps: STEPS, presets: PRESET_ITEMS, backgrounds: BACKGROUNDS,
