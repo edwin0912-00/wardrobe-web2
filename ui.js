@@ -967,31 +967,35 @@
       var seenIds = Object.create(null);
       var seenUrls = Object.create(null);
 
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
-        var rawName = (it && it.name) || ('Garment ' + (i + 1));
-        var cleanTitle = rawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || rawName;
-        var pUrl = (it && (it.previewUrl || it.url)) || null;
-        var entry = {
-          id: (it && it.id) || '',
-          savedGarmentId: (it && it.savedGarmentId) || null,
-          title: (it && it.title) || cleanTitle,
-          category: (it && it.category) || null,
-          observed: (it && it.observed) || null,
-          material: (it && it.material) || null,
-          previewUrl: pUrl,
-          sourceUrl: (it && it.sourceUrl) || pUrl,
-          sourceKind: 'upload',
-          fromStudioRack: !!(it && it.fromStudioRack),
-          needsMatting: it && it.needsMatting === false ? false : true
-        };
-        if (entry.id) seenIds[entry.id] = true;
-        if (entry.savedGarmentId) seenIds[entry.savedGarmentId] = true;
-        if (pUrl) seenUrls[pUrl] = true;
-        combined.push(entry);
+      var savedItems = collectSavedLookRackItems();
+      var skipStaleDraftItems = (step === 2 && !pending && savedItems.length > 0);
+
+      if (!skipStaleDraftItems) {
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var rawName = (it && it.name) || ('Garment ' + (i + 1));
+          var cleanTitle = rawName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_]+/g, ' ').trim() || rawName;
+          var pUrl = (it && (it.previewUrl || it.url)) || null;
+          var entry = {
+            id: (it && it.id) || '',
+            savedGarmentId: (it && it.savedGarmentId) || null,
+            title: (it && it.title) || cleanTitle,
+            category: (it && it.category) || null,
+            observed: (it && it.observed) || null,
+            material: (it && it.material) || null,
+            previewUrl: pUrl,
+            sourceUrl: (it && it.sourceUrl) || pUrl,
+            sourceKind: 'upload',
+            fromStudioRack: !!(it && it.fromStudioRack),
+            needsMatting: it && it.needsMatting === false ? false : true
+          };
+          if (entry.id) seenIds[entry.id] = true;
+          if (entry.savedGarmentId) seenIds[entry.savedGarmentId] = true;
+          if (pUrl) seenUrls[pUrl] = true;
+          combined.push(entry);
+        }
       }
 
-      var savedItems = collectSavedLookRackItems();
       for (var si = 0; si < savedItems.length && combined.length < MAX_ITEMS; si++) {
         var sv = savedItems[si];
         if (!sv || !sv.previewUrl) continue;

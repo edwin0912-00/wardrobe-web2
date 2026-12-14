@@ -1378,17 +1378,29 @@ function floodFillWhiteBg(imgData, w, h) {
     }
   };
 
-  if (mad > 28) {
+  let whiteCorners = 0;
+  for (const [cx, cy] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) {
+    const cp = (cy * w + cx) * 4;
+    const cr = d[cp], cg = d[cp + 1], cb = d[cp + 2];
+    const cLum = 0.299 * cr + 0.587 * cg + 0.114 * cb;
+    const cSat = Math.max(cr, cg, cb) - Math.min(cr, cg, cb);
+    if (cLum >= 238 && cSat <= 14) whiteCorners++;
+  }
+
+  if (mad > 28 && whiteCorners < 3) {
     applyEditorialFeatherFrame();
     return;
   }
+  const effBgR = whiteCorners >= 3 && mad > 28 ? 252 : bgR;
+  const effBgG = whiteCorners >= 3 && mad > 28 ? 252 : bgG;
+  const effBgB = whiteCorners >= 3 && mad > 28 ? 252 : bgB;
 
   // 3. Adaptive border-connected flood fill (handles white, warm cream, cool grey, uniform studio backdrops)
-  const tol = clamp(32 + mad * 0.9, 32, 54);
+  const tol = whiteCorners >= 3 && mad > 28 ? 36 : clamp(32 + mad * 0.9, 32, 54);
   const tolSq = tol * tol;
   const softTolSq = (tol + 18) * (tol + 18);
-  const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
-  const bgSat = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+  const bgLum = 0.299 * effBgR + 0.587 * effBgG + 0.114 * effBgB;
+  const bgSat = Math.max(effBgR, effBgG, effBgB) - Math.min(effBgR, effBgG, effBgB);
   const isNeutralBright = bgLum >= 215 && bgSat <= 28;
 
   const visited = new Uint8Array(total);
@@ -1400,7 +1412,7 @@ function floodFillWhiteBg(imgData, w, h) {
     const p = idx * 4;
     if (d[p + 3] < 16) return true;
     const r = d[p], g = d[p + 1], b = d[p + 2];
-    const dr = r - bgR, dg = g - bgG, db = b - bgB;
+    const dr = r - effBgR, dg = g - effBgG, db = b - effBgB;
     if (dr * dr + dg * dg + db * db <= tolSq) return true;
     if (isNeutralBright) {
       const minRGB = r < g ? (r < b ? r : b) : (g < b ? g : b);
