@@ -1,8 +1,33 @@
 # Wardrobe
 
-Create a personal look from photos of a person and their clothes, then carry that approved look into backgrounds, fashion shoots, video, or a live camera session.
+Build a look from photos of a person and their clothes. Choose a **Fashion Shoot** style to photograph that look in five different ways.
 
-**Try Wardrobe:** [Main experience](https://site.madeforthisjob.com/) · [Studio](https://beta.madeforthisjob.com/)
+[Open Wardrobe](https://site.madeforthisjob.com/) · [Open Studio](https://beta.madeforthisjob.com/) · [Browse shoot styles](#choose-a-shoot-style) · [Run locally](#run-locally)
+
+<a href="https://presentation.madeforthisjob.com/2/media/shoot-1.png"><img width="19%" src="https://presentation.madeforthisjob.com/2/media/shoot-1.png" alt="A full-length walk through a field"></a><a href="https://presentation.madeforthisjob.com/2/media/shoot-2.png"><img width="19%" src="https://presentation.madeforthisjob.com/2/media/shoot-2.png" alt="Low angle against blue sky"></a><a href="https://presentation.madeforthisjob.com/2/media/shoot-3.png"><img width="19%" src="https://presentation.madeforthisjob.com/2/media/shoot-3.png" alt="Overhead view among daisies"></a><a href="https://presentation.madeforthisjob.com/2/media/shoot-4.png"><img width="19%" src="https://presentation.madeforthisjob.com/2/media/shoot-4.png" alt="Portrait framed by flowers"></a><a href="https://presentation.madeforthisjob.com/2/media/shoot-5.png"><img width="19%" src="https://presentation.madeforthisjob.com/2/media/shoot-5.png" alt="Close-up of the jacket and scarf"></a>
+
+*Liza Luminous · [View the five photographs](https://presentation.madeforthisjob.com/2/#shoot).* The camera moves from grass level to overhead, then closes in on the face and the fabric. The hat, jacket and afternoon light tie the sequence together.
+
+## Choose a shoot style
+
+Open a saved look, select **Fashion Shoot**, preview a style and start the shoot. Each style sets the location, lighting, lens, colour, framing and pose direction together. Choose **Background** instead when you only need one image in a different setting.
+
+<a href="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_01.webp"><img width="32%" src="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_01.webp" alt="Skylight, terracotta, window shadows, studio movement and dunes"></a><a href="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_02.webp"><img width="32%" src="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_02.webp" alt="Brick doorway, street, grey wall, ochre stage and amber shutters"></a><a href="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_03.webp"><img width="32%" src="beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_CONTACT_SHEET_03.webp" alt="Modernist architecture, sunlit field, woodland, monochrome rooftop and autumn park"></a>
+
+*15 style previews from the [catalogue](beta/docs/qa/FASHION_SHOOT_STYLE_ATLAS_2026-07-30.html). Open any sheet to see its five styles at full size.*
+
+| For this look | Choose | What changes |
+| --- | --- | --- |
+| Sharp shadows and a graphic silhouette | Terracotta Hardlight | Hard sunlight cuts across red walls and a tailored coat. |
+| A candid street photograph | Overcast Street Stride | A walking pose, soft daylight and a street receding behind the subject. |
+| A quiet interior portrait | Shutter Amber Interior | Narrow bands of warm light fall across a seated figure. |
+| A sunlit outdoor campaign | Liza Luminous | Low angles, open sky and white fabric moving through tall grass. |
+
+The [shoot contract](beta/src/web/editorial-shoot-contract.js) also supports Organic Contrast and Urban Monochrome. Studio shows the styles available on the current host.
+
+[See the seven reference sheets behind Liza Luminous](https://presentation.madeforthisjob.com/2/#universe) · [How a reference shoot becomes a reusable style](beta/skills/artshoot-pipeline-style-creation/SKILL.md)
+
+## The wardrobe and Studio
 
 ![Ivory fabric from the Wardrobe cinematic opening](b/assets/readme-cover.jpg)
 
@@ -11,7 +36,7 @@ Wardrobe ships as one repository with two connected experiences: a cinematic mai
 ## What you can do
 
 - **Create a look:** Add a person photo and garment photos or descriptions to create and save an outfit look.
-- **Continue a look:** Use an approved look with standard backgrounds or a Fashion Shoot.
+- **Direct a shoot:** Choose a style for an approved look and review the five photographs individually.
 - **Make a video:** Create a reference-based Fashion Video from a saved look.
 - **Try Live:** Continue a saved look in a real-time camera session when the provider is configured.
 - **Manage in Studio:** Work with profiles, saved looks, catalogs, and generation tools in the engineering interface.
