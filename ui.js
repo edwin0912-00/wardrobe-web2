@@ -924,6 +924,18 @@
           }
           continue;
         }
+        var cachedReadyItems = (look.lookId && savedLookRackCache[look.lookId] &&
+            savedLookRackCache[look.lookId].state === 'ready' &&
+            savedLookRackCache[look.lookId].profileGen === profileGeneration &&
+            savedLookRackCache[look.lookId].lookGen === (savedLookInvalidationGen[look.lookId] || 0))
+          ? (savedLookRackCache[look.lookId].items || [])
+          : null;
+        if (cachedReadyItems && cachedReadyItems.length) {
+          for (var ci = 0; ci < cachedReadyItems.length; ci++) {
+            out.push(cachedReadyItems[ci]);
+          }
+          continue;
+        }
         if (Array.isArray(look.items) && look.items.length) {
           var pushedFromLookItems = false;
           for (var ii = 0; ii < look.items.length; ii++) {
@@ -948,15 +960,6 @@
             pushedFromLookItems = true;
           }
           if (pushedFromLookItems) continue;
-        }
-        if (look.lookId && savedLookRackCache[look.lookId] &&
-            savedLookRackCache[look.lookId].state === 'ready' &&
-            savedLookRackCache[look.lookId].profileGen === profileGeneration &&
-            savedLookRackCache[look.lookId].lookGen === (savedLookInvalidationGen[look.lookId] || 0)) {
-          var cachedItems = savedLookRackCache[look.lookId].items || [];
-          for (var ci = 0; ci < cachedItems.length; ci++) {
-            out.push(cachedItems[ci]);
-          }
         }
       }
       return out;
@@ -1021,8 +1024,7 @@
       for (var li = looks.length - 1; li >= 0 && lookIdsToFetch.length < MAX_SAVED_LOOK_CACHE_ENTRIES; li--) {
         var look = looks[li];
         if (!look || !look.lookId) continue;
-        var hasDirectGarments = (Array.isArray(look.garments) && look.garments.some(function (g) { return !!(g && g.previewUrl); })) ||
-          (Array.isArray(look.items) && look.items.some(function (it) { return !!(it && (it.previewUrl || it.url)); }));
+        var hasDirectGarments = Array.isArray(look.garments) && look.garments.some(function (g) { return !!(g && g.previewUrl); });
         if (hasDirectGarments) continue;
         var cached = savedLookRackCache[look.lookId];
         var curLookGen = savedLookInvalidationGen[look.lookId] || 0;
@@ -1934,7 +1936,8 @@
         var resultUrl = record.image_url || (bridge && bridge.client && bridge.client.lookImageUrl
           ? bridge.client.lookImageUrl(lookId) : '');
         var at = looks.findIndex(function (look) {
-          return look.lookId === lookId || look.id === lookId;
+          return look.lookId === lookId || look.id === lookId ||
+            (record.source_run_id && look.runId && look.runId === record.source_run_id);
         });
         var savedGarments = Array.isArray(record.garments) ? record.garments.map(function (g, gIdx) {
           var gPreview = typeof g.preview_url === 'string' && g.preview_url.charAt(0) === '/'
