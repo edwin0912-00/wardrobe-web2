@@ -397,6 +397,7 @@ export function createZeelyClient({
         method: 'POST',
         body: {
           consent: true,
+          image_generation_mode: 'fast',
           finalization_key: finalizationKey || createFinalizationKey(),
           file_manifest: fileManifest,
           source_avatar_id: sourceAvatarId,
@@ -410,6 +411,7 @@ export function createZeelyClient({
     async createRunFromUploads({ person, identityDetail = null, garments = [], outfitText = '' }) {
       const data = new FormData();
       data.append('consent', 'true');
+      data.append('image_generation_mode', 'fast');
       data.append('outfit_text', outfitText);
       data.append('person_photo', person, person.name);
       if (identityDetail) data.append('identity_detail', identityDetail, identityDetail.name);
@@ -462,6 +464,7 @@ export function createZeelyClient({
         body: {
           preset_id: presetId,
           preset_version: presetVersion,
+          image_generation_mode: 'fast',
           ...(expectedReferencePackSha256 ? { expected_reference_pack_sha256: expectedReferencePackSha256 } : {}),
         },
       });
@@ -504,7 +507,7 @@ export function createZeelyClient({
       const shoot = await request(`/profile/looks/${encode(lookId)}/editorial-shoots`, {
         method: 'POST',
         headers: { 'Idempotency-Key': key || createIdempotencyKey('shoot') },
-        body: { mode_id: modeId, mode_version: modeVersion },
+        body: { mode_id: modeId, mode_version: modeVersion, image_generation_mode: 'fast' },
       });
       update('shoot', shoot, 'shoot:created');
       client.watchShoot(shoot.shoot_id);

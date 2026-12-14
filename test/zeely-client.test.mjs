@@ -52,6 +52,7 @@ test('uses a relative api base and starts a run from a server draft', async () =
   assert.equal(calls[0].options.credentials, 'same-origin');
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     consent: true,
+    image_generation_mode: 'fast',
     finalization_key: '1fce992c-2139-4d12-b8b4-0c361f8a72e9',
     file_manifest: { person: { id: 'p1' } },
     source_avatar_id: null,
@@ -77,6 +78,24 @@ test('passes idempotency headers for scene and shoot mutations', async () => {
 
   assert.equal(calls[0].options.headers['Idempotency-Key'], 'scene-key');
   assert.equal(calls[1].options.headers['Idempotency-Key'], 'shoot-key');
+  assert.equal(JSON.parse(calls[0].options.body).image_generation_mode, 'fast');
+  assert.equal(JSON.parse(calls[1].options.body).image_generation_mode, 'fast');
+});
+
+test('createRunFromUploads enforces fast image_generation_mode', async () => {
+  const calls = [];
+  const client = createZeelyClient({
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse({ run_id: 'run-fast', status: 'QUEUED' }, 202);
+    },
+    EventSourceImpl: FakeEventSource,
+  });
+  const person = new File(['p'], 'person.jpg', { type: 'image/jpeg' });
+  const garment = new File(['g'], 'coat.jpg', { type: 'image/jpeg' });
+  await client.createRunFromUploads({ person, garments: [garment] });
+  assert.equal(calls[0].url, '/api/runs');
+  assert.equal(calls[0].options.body.get('image_generation_mode'), 'fast');
 });
 
 test('SSE updates state and a stale watcher cannot close its replacement', () => {

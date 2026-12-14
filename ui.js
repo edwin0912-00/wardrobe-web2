@@ -3110,7 +3110,7 @@
     function waitingWindow() {
       if (step === 0) return orbWindow('materials', hasMain() ? 'Photo ready. Choose garments' : 'Your look will appear here');
       if (step === 1) return orbWindow('garments', hasItems() ? 'Pieces ready' : 'Waiting for garments');
-      return orbWindow('look', 'Creation takes 5–10 minutes');
+      return orbWindow('look', 'Creating your look · Fast mode (~1 min)');
     }
 
     function actionWaitingCopy(kind) {
@@ -3346,7 +3346,7 @@
       }
 
       if (pending) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creation takes 5–10 minutes'));
+        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)'));
         applyEnabled();
         return;
       }
@@ -3356,7 +3356,7 @@
        * no action row: what a viewer may do with a look is a question about a finished
        * look. This is where the journey rests until a real result arrives. */
       if (!hasResult()) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creation takes 5–10 minutes'));
+        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)'));
         applyEnabled();
         return;
       }
