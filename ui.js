@@ -3784,6 +3784,8 @@
 
     document.addEventListener('click', function (ev) {
       var t = ev.target, b;
+      if (t.closest('[data-live-start]')) { startServerLive(); return; }
+      if (t.closest('[data-live-close]')) { stopCamera(); camError = ''; render(); return; }
       if (locked()) return;
       if (t.closest('[data-presets]')) {
         presetsOpen = !presetsOpen;
@@ -4040,8 +4042,6 @@
       }
       if (t.closest('[data-cam-start]')) { startCamera(); return; }
       if (t.closest('[data-cam-stop]')) { stopCamera(); camError = ''; render(); return; }
-      if (t.closest('[data-live-start]')) { startServerLive(); return; }
-      if (t.closest('[data-live-close]')) { stopCamera(); camError = ''; render(); return; }
       if ((b = t.closest('[data-view]'))) {
         var next = b.getAttribute('data-view');
         /* Leaving the live view switches the device off. Nothing keeps streaming behind a

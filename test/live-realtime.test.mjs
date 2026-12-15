@@ -65,4 +65,10 @@ test('ui.js resets liveStart.disabled, guards camera/live races, and formats liv
   assert.match(src, /formatLiveFailureReason/, 'must surface actionable Live errors instead of silent fallback');
   assert.match(src, /destroyOrbsIn/, 'must destroy ThinkingOrb instances before innerHTML replacement');
   assert.doesNotMatch(src, /BACKGROUNDS\[current\(\)\.bg != null/, 'must not index BACKGROUNDS[true]');
+  const clickIdx = src.indexOf("document.addEventListener('click', function (ev)");
+  const liveStartIdx = src.indexOf("t.closest('[data-live-start]')", clickIdx);
+  const liveCloseIdx = src.indexOf("t.closest('[data-live-close]')", clickIdx);
+  const lockedIdx = src.indexOf('if (locked()) return;', clickIdx);
+  assert.ok(liveStartIdx > clickIdx && liveStartIdx < lockedIdx, 'data-live-start must fire even when background station is locked');
+  assert.ok(liveCloseIdx > clickIdx && liveCloseIdx < lockedIdx, 'data-live-close must fire even when background station is locked');
 });
