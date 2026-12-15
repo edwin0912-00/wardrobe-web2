@@ -469,7 +469,31 @@
     var uiLag = 0;       // signed pixel lag the glass panels trail by, published as --ui-lag
     var raf = null;
     var lastWritten = -1;
+    var lastDataIntro = null;
+    var lastDataLeg = null;
+    var lastDataStation = null;
+    var lastStationId = undefined;
+    var lastStationIndex = undefined;
+    var lastReadout = null;
+    var lastSpeed = NaN;
+    var lastUiLag = NaN;
+    var lastResist = NaN;
+    var lastRest = NaN;
+    var lastSeam = NaN;
+    var lastP = null;
+    var lastLegP = null;
+    var lastLegEased = null;
+    var lastParSlow = null;
+    var lastParMid = null;
+    var lastParFast = null;
     var onSpeed = typeof config.onSpeed === 'function' ? config.onSpeed : null;
+
+    function floatChanged(next, prev, eps) {
+      return isNaN(prev) ||
+        (next === 0 && prev !== 0) ||
+        (next === 1 && prev !== 1) ||
+        Math.abs(next - prev) >= eps;
+    }
     /* Surface projection is a visual consumer of the journey's existing frame clock.
      * Calling it from write() keeps TV/laptop geometry on the same rAF as video seeking;
      * a second observer loop would inevitably trail the film by a frame under load. */
@@ -605,9 +629,12 @@
           var id = introEl.duration;
           if (id && isFinite(id)) seekTo(introEl, Math.min(id - 0.001, ist.u * (id - 0.001)), force);
         }
-        stage.setAttribute('data-intro',
-          ist.gone ? (firstLegPainted ? 'gone' : 'waiting-room') :
-          (ist.opacity > 0.999 ? 'solid' : 'fading'));
+        var nextDataIntro = ist.gone ? (firstLegPainted ? 'gone' : 'waiting-room') :
+          (ist.opacity > 0.999 ? 'solid' : 'fading');
+        if (nextDataIntro !== lastDataIntro) {
+          lastDataIntro = nextDataIntro;
+          stage.setAttribute('data-intro', nextDataIntro);
+        }
       }
 
       /* ---- the seam ------------------------------------------------------------
@@ -666,18 +693,50 @@
       var d = v.duration;
       seekTo(v, timeFor(r.idx, r.local), force);
       if (partner >= 0) seekTo(videos[partner], timeFor(partner, partnerLocal), force);
-      root.style.setProperty('--seam', blend.toFixed(4));
+      if (force || floatChanged(blend, lastSeam, 0.002)) {
+        lastSeam = blend;
+        root.style.setProperty('--seam', blend.toFixed(4));
+      }
 
       /* Everything visual downstream is CSS reading these. */
-      root.style.setProperty('--p', p.toFixed(5));
-      root.style.setProperty('--leg', String(r.idx));
-      root.style.setProperty('--leg-p', r.local.toFixed(5));
-      root.style.setProperty('--leg-eased', r.eased.toFixed(5));
+      var nextP = p.toFixed(5);
+      if (nextP !== lastP) {
+        lastP = nextP;
+        root.style.setProperty('--p', nextP);
+      }
+      var nextDataLeg = String(r.idx);
+      if (nextDataLeg !== lastDataLeg) {
+        lastDataLeg = nextDataLeg;
+        root.style.setProperty('--leg', nextDataLeg);
+        stage.setAttribute('data-leg', nextDataLeg);
+      }
+      var nextLegP = r.local.toFixed(5);
+      if (nextLegP !== lastLegP) {
+        lastLegP = nextLegP;
+        root.style.setProperty('--leg-p', nextLegP);
+      }
+      var nextLegEased = r.eased.toFixed(5);
+      if (nextLegEased !== lastLegEased) {
+        lastLegEased = nextLegEased;
+        root.style.setProperty('--leg-eased', nextLegEased);
+      }
 
       /* Depth: each layer is given its own rate. The differences are the parallax. */
-      root.style.setProperty('--par-slow', (p * 100).toFixed(2) + 'px');
-      root.style.setProperty('--par-mid', (p * 260).toFixed(2) + 'px');
-      root.style.setProperty('--par-fast', (p * 520).toFixed(2) + 'px');
+      var nextParSlow = (p * 100).toFixed(2) + 'px';
+      if (nextParSlow !== lastParSlow) {
+        lastParSlow = nextParSlow;
+        root.style.setProperty('--par-slow', nextParSlow);
+      }
+      var nextParMid = (p * 260).toFixed(2) + 'px';
+      if (nextParMid !== lastParMid) {
+        lastParMid = nextParMid;
+        root.style.setProperty('--par-mid', nextParMid);
+      }
+      var nextParFast = (p * 520).toFixed(2) + 'px';
+      if (nextParFast !== lastParFast) {
+        lastParFast = nextParFast;
+        root.style.setProperty('--par-fast', nextParFast);
+      }
 
       /* The active station is the most recently reached independently-latched place in
        * this leg. Keep the old numeric attribute for existing CSS, then publish the real
@@ -685,22 +744,34 @@
        * percentage. */
       var active = activeStation(r);
       var station = active ? 1 : 0;
-      root.style.setProperty('--station', String(station));
-      stage.setAttribute('data-leg', String(r.idx));
-      stage.setAttribute('data-station', String(station));
-      if (active) {
-        stage.setAttribute('data-station-id', active.id);
-        stage.setAttribute('data-station-index', String(active.index));
-      } else {
-        stage.removeAttribute('data-station-id');
-        stage.removeAttribute('data-station-index');
+      var nextDataStation = String(station);
+      if (nextDataStation !== lastDataStation) {
+        lastDataStation = nextDataStation;
+        root.style.setProperty('--station', nextDataStation);
+        stage.setAttribute('data-station', nextDataStation);
+      }
+      var nextStationId = active ? active.id : null;
+      if (nextStationId !== lastStationId) {
+        lastStationId = nextStationId;
+        if (nextStationId !== null) stage.setAttribute('data-station-id', nextStationId);
+        else stage.removeAttribute('data-station-id');
+      }
+      var nextStationIndex = active ? String(active.index) : null;
+      if (nextStationIndex !== lastStationIndex) {
+        lastStationIndex = nextStationIndex;
+        if (nextStationIndex !== null) stage.setAttribute('data-station-index', nextStationIndex);
+        else stage.removeAttribute('data-station-index');
       }
 
       /* Just the number. This is a dev readout, not shipped UI — the leg fraction, leg
        * name and "станція" word were noise for what it is actually used for: reading the
        * current frame time while testing. */
       if (readout) {
-        readout.textContent = (d && isFinite(d) ? v.currentTime.toFixed(2) : '—') + 's';
+        var nextReadout = (d && isFinite(d) ? v.currentTime.toFixed(2) : '—') + 's';
+        if (nextReadout !== lastReadout) {
+          lastReadout = nextReadout;
+          readout.textContent = nextReadout;
+        }
       }
       if (onFrame) {
         try {
@@ -778,8 +849,11 @@
       var instant = Math.min(1, Math.abs(moved) / (config.speedFullScale || 0.006));
       speed = instant > speed ? speed + (instant - speed) * 0.5   // attack
                               : speed + (instant - speed) * 0.06; // release
-      if (speed < 0.0005) speed = 0;
-      root.style.setProperty('--speed', speed.toFixed(4));
+      if (speed < 0.002) speed = 0;
+      if (floatChanged(speed, lastSpeed, 0.002)) {
+        lastSpeed = speed;
+        root.style.setProperty('--speed', speed.toFixed(4));
+      }
       if (onSpeed) onSpeed(speed);
       if (speed > 0) schedule();   // keep ticking while the tail decays
 
@@ -794,16 +868,26 @@
       var wanted = (target - current) * (config.blockLagScale || 900);
       uiLag += (wanted - uiLag) * (config.blockLagEase || 0.12);
       if (Math.abs(uiLag) < 0.05) uiLag = 0;
-      root.style.setProperty('--ui-lag', uiLag.toFixed(2) + 'px');
+      if (floatChanged(uiLag, lastUiLag, 0.002)) {
+        lastUiLag = uiLag;
+        root.style.setProperty('--ui-lag', uiLag.toFixed(2) + 'px');
+      }
       var resistanceNow = resistanceInfo(current);
-      root.style.setProperty('--resist', resistanceNow.value.toFixed(4));
+      if (floatChanged(resistanceNow.value, lastResist, 0.002)) {
+        lastResist = resistanceNow.value;
+        root.style.setProperty('--resist', resistanceNow.value.toFixed(4));
+      }
       /* --resist normalised to its OWN ceiling (dampMax), so CSS can ask "how settled is
        * this, 0..1" without hardcoding dampMax and drifting from it — the exact two-numbers-
        * for-one-idea trap `stationAt`/`stationEnter` already got fixed for once. Used by
        * `.glass` to appear only once truly at rest and start hiding the instant real
        * departure motion begins, rather than snapping on the discrete station latch alone. */
       var dampMax = resistanceNow.ceiling || (config.dampMax !== undefined ? config.dampMax : 0.94);
-      root.style.setProperty('--rest', (dampMax > 0 ? clamp01(resistanceNow.value / dampMax) : 0).toFixed(4));
+      var nextRest = dampMax > 0 ? clamp01(resistanceNow.value / dampMax) : 0;
+      if (floatChanged(nextRest, lastRest, 0.002)) {
+        lastRest = nextRest;
+        root.style.setProperty('--rest', nextRest.toFixed(4));
+      }
       if (uiLag !== 0) schedule();
     }
 
@@ -1242,12 +1326,21 @@
     /* ---- wiring -------------------------------------------------------------- */
     layout();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', function () {
-      layout();
-      target = readTarget();
-      current = target;
-      write(current, true);
-    });
+    var resizeRaf = null;
+    function onResize() {
+      if (resizeRaf !== null) return;
+      resizeRaf = requestAnimationFrame(function () {
+        resizeRaf = null;
+        layout();
+        target = readTarget();
+        current = target;
+        write(current, true);
+      });
+    }
+    window.addEventListener('resize', onResize, { passive: true });
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', onResize, { passive: true });
+    }
 
     videos.forEach(function (v) {
       v.addEventListener('loadedmetadata', schedule);

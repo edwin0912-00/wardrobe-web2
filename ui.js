@@ -2283,6 +2283,9 @@
         }
       }
 
+      if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
+        liveStart.hidden = !canStartServerLive();
+      }
       render();
       notifyGateChange();
     }
@@ -2294,6 +2297,9 @@
       updateBuildNumber();
       bridgeUnsubscribe = bridge && typeof bridge.subscribe === 'function'
         ? bridge.subscribe(receiveBridge) : null;
+      if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
+        liveStart.hidden = !canStartServerLive();
+      }
       render();
       notifyGateChange();
     }
@@ -2697,22 +2703,22 @@
 
     function renderAskLook() {
       if (bridgeState && bridgeState.activeKind === 'shoot' && bridgeState.phase === 'waiting_for_approval') {
-        askRoot.innerHTML = shootApprovalPanel();
+        setAskHtml(shootApprovalPanel());
         applyEnabled();
         return;
       }
       var l = current();
       if (pickerKind) {
-        askRoot.innerHTML = visualPicker(pickerKind);
+        setAskHtml(visualPicker(pickerKind));
         applyEnabled();
         return;
       }
       if (awaitingAspect) {
-        askRoot.innerHTML = formatPicker(awaitingAspect);
+        setAskHtml(formatPicker(awaitingAspect));
         applyEnabled();
         return;
       }
-      askRoot.innerHTML = scene('looks',
+      setAskHtml(scene('looks',
         '<div class="glass__h">Look ' + (selected + 1) + '</div>' +
         '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>Selected</div>' +
         '<p class="glass__lede">' + esc(lookLede(l)) + '</p>' +
@@ -2722,14 +2728,41 @@
         '<button class="secondary" type="button" data-edit-items>Change pieces</button>' +
         (mobileLookChooser
           ? '<button class="secondary mobile-look-return" type="button" data-close-look-picker>Back to look</button>'
-          : ''));
+          : '')));
       applyEnabled();
+    }
+
+    function destroyOrbsIn(root) {
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      root.querySelectorAll('[data-orb-canvas]').forEach(function (canvas) {
+        if (canvas.__orb && typeof canvas.__orb.destroy === 'function') {
+          try { canvas.__orb.destroy(); } catch (ignore) {}
+        }
+        canvas.__orb = null;
+        canvas.__orbState = null;
+      });
+    }
+
+    function setAskHtml(html) {
+      if (html === lastAskHtml && askRoot.innerHTML) return false;
+      destroyOrbsIn(askRoot);
+      askRoot.innerHTML = html;
+      lastAskHtml = html;
+      return true;
+    }
+
+    function setShowHtml(html) {
+      if (html === lastShowHtml && showRoot.innerHTML) return false;
+      destroyOrbsIn(showRoot);
+      showRoot.innerHTML = html;
+      lastShowHtml = html;
+      return true;
     }
 
     function renderAsk() {
       if (bridgeState && bridgeState.activeKind === 'look' && bridgeState.phase === 'needs_input') {
-        askRoot.innerHTML = bridgeState.choices && bridgeState.choices.length
-          ? garmentChoicePanel() : inputRecoveryPanel();
+        setAskHtml(bridgeState.choices && bridgeState.choices.length
+          ? garmentChoicePanel() : inputRecoveryPanel());
         applyEnabled();
         return;
       }
@@ -2756,7 +2789,7 @@
 
       var body = step === 0 ? askPerson() : askItems();
 
-      askRoot.innerHTML = scene(STEPS[step].id,
+      setAskHtml(scene(STEPS[step].id,
         /* Digits and a slash, never "КРОК 1 З 3": at this tracking the Cyrillic З between
          * two digits reads as a third digit — on screen it said "КРОК 1 3 3". */
         '<div class="glass__eyebrow">0' + (step + 1) + ' / 0' + STEPS.length + '</div>' +
@@ -2769,7 +2802,7 @@
           '</button>' +
         '</div>' +
         '<p class="glass__hint" data-hint></p>' +
-        (looks.length ? '<div class="trail">' + trail + '</div>' : ''));
+        (looks.length ? '<div class="trail">' + trail + '</div>' : '')));
       applyEnabled();
     }
 
@@ -2784,16 +2817,38 @@
     var liveTimer = 0;
     var liveTrigger = null;
     var liveTransport = null;
+    var liveSessionSeq = 0;
+    var cameraReqSeq = 0;
+    var cameraOpening = false;
     /* A live provider session owns an immutable reference image.  Changing a saved
      * look must therefore replace that server session, never pretend that a remote
      * renderer can mutate its reference mid-stream.  The local camera stays open. */
     var liveSwitchInFlight = false;
 
+    function liveSessionSecondsFromCap(cap) {
+      if (!cap) return 0;
+      var raw = (cap.consent && cap.consent.maximum_session_seconds) ||
+        cap.max_session_seconds || cap.maxSessionSeconds || 0;
+      var n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+
     function canStartServerLive() {
+      var cap = bridgeState && bridgeState.liveCapability;
       return !!(bridgeReady() && bridgeState && bridgeState.savedLook &&
-        bridgeState.liveCapability && bridgeState.liveCapability.paid_live_ready === true &&
-        bridgeState.liveCapability.app && typeof bridge.startLive === 'function' &&
+        cap && cap.paid_live_ready === true &&
+        (cap.app || cap.default_app) &&
+        liveSessionSecondsFromCap(cap) > 0 &&
+        typeof bridge.startLive === 'function' &&
         typeof bridge.loadLiveReference === 'function');
+    }
+
+    function formatLiveFailureReason(err) {
+      var msg = err && err.message ? String(err.message) : '';
+      if (/concurrent session limit/i.test(msg)) return 'Live mirror is busy — try again in a few seconds';
+      if (/LIVE_REFERENCE_INCOMPLETE_LOOK|incomplete/i.test(msg)) return 'Add full outfit pieces for live try-on';
+      if (/LUCY_PROVIDER_NOT_CONFIGURED/i.test(msg)) return 'Live provider unavailable — staying in local mirror';
+      return 'Staying in local mirror';
     }
 
     function setLiveStatus(message) {
@@ -2825,6 +2880,7 @@
     }
 
     function stopLiveTransport() {
+      liveSessionSeq += 1;
       if (!liveTransport) return;
       try { liveTransport.stop(); } catch (ignore) {}
       liveTransport = null;
@@ -2841,7 +2897,7 @@
       if (!liveOverlay) return;
       if (liveOverlay.hidden) {
         if (liveFullscreen) liveFullscreen.srcObject = null;
-        if (liveStart) liveStart.hidden = true;
+        if (liveStart) { liveStart.hidden = true; liveStart.disabled = false; }
         return;
       }
       liveOverlay.dataset.open = '0';
@@ -2850,7 +2906,7 @@
         try { liveFullscreen.pause(); } catch (pauseError) {}
         liveFullscreen.srcObject = null;
       }
-      if (liveStart) liveStart.hidden = true;
+      if (liveStart) { liveStart.hidden = true; liveStart.disabled = false; }
       var finish = function () {
         liveOverlay.hidden = true;
         var fallback = showRoot.querySelector('[data-cam-start]') ||
@@ -2894,12 +2950,17 @@
         ], { duration: 440, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'both' });
       }
       setLiveStatus('Mirror is open');
-      if (liveStart) liveStart.hidden = !canStartServerLive();
+      if (liveStart) {
+        liveStart.disabled = false;
+        liveStart.hidden = !canStartServerLive();
+      }
       if (liveClose) liveClose.focus();
       setLiveTimer(LIVE_MAX_MS);
     }
 
     function stopCamera() {
+      cameraReqSeq += 1;
+      cameraOpening = false;
       stopLiveTransport();
       closeLiveOverlay();
       if (!stream) return;
@@ -2910,41 +2971,49 @@
 
     function startServerLive() {
       if (!stream || liveTransport || liveSwitchInFlight || !canStartServerLive()) return;
+      var mySeq = ++liveSessionSeq;
+      var capSecs = liveSessionSecondsFromCap(bridgeState && bridgeState.liveCapability);
       if (liveStart) { liveStart.disabled = true; liveStart.hidden = false; }
-      setLiveStatus('Setting up live mirror');
+      setLiveStatus('Connecting live try-on…');
+      // Give the handshake a fresh timer so time spent in local preview never aborts WebRTC setup.
+      setLiveTimer(Math.max(LIVE_MAX_MS, (capSecs + 15) * 1000));
       import('./adapters/live-realtime.mjs').then(function (mod) {
-        if (!stream || liveTransport) return null;
+        if (!stream || liveTransport || mySeq !== liveSessionSeq) return null;
         return mod.startRealtimeLook({
           bridge: bridge,
           stream: stream,
           onRemoteStream: function (remoteStream) {
-            if (!stream || !liveOverlay || liveOverlay.hidden) return;
+            if (!stream || mySeq !== liveSessionSeq || !liveOverlay || liveOverlay.hidden) return;
             setLiveVideo(remoteStream);
           },
           onState: function (event) {
-            if (!stream) return;
-            if (event && event.phase === 'active') {
+            if (!stream || mySeq !== liveSessionSeq) return;
+            if (event && event.phase === 'retrying') {
+              setLiveStatus(event.message || 'Reconnecting live mirror…');
+            } else if (event && event.phase === 'active') {
               setLiveStatus('Live mirror ready');
               setLiveTimer(Number(event.seconds) * 1000);
             }
           },
-          onError: function () {
+          onError: function (err) {
+            if (mySeq !== liveSessionSeq) return;
             liveTransport = null;
             if (!stream) return;
             setLiveVideo(stream);
-            setLiveStatus('Staying in local mirror');
+            setLiveStatus(formatLiveFailureReason(err));
             if (liveStart) { liveStart.disabled = false; liveStart.hidden = !canStartServerLive(); }
             setLiveTimer(LIVE_MAX_MS);
           }
         });
       }).then(function (transport) {
         if (!transport) return;
-        if (!stream) { transport.stop(); return; }
+        if (!stream || mySeq !== liveSessionSeq) { transport.stop(); return; }
         liveTransport = transport;
-      }).catch(function () {
+      }).catch(function (err) {
+        if (mySeq !== liveSessionSeq) return;
         if (!stream) return;
         setLiveVideo(stream);
-        setLiveStatus('Staying in local mirror');
+        setLiveStatus(formatLiveFailureReason(err));
         if (liveStart) { liveStart.disabled = false; liveStart.hidden = !canStartServerLive(); }
         setLiveTimer(LIVE_MAX_MS);
       });
@@ -3004,13 +3073,22 @@
     }
 
     function startCamera() {
-      if (stream || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        if (!navigator.mediaDevices) { camError = 'browser does not allow camera access'; render(); }
+      if (stream || cameraOpening) return;
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        camError = 'browser does not allow camera access';
+        render();
         return;
       }
+      cameraOpening = true;
+      var myCamReq = ++cameraReqSeq;
       liveTrigger = document.activeElement;
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
         .then(function (st) {
+          cameraOpening = false;
+          if (myCamReq !== cameraReqSeq || document.hidden) {
+            st.getTracks().forEach(function (t) { t.stop(); });
+            return;
+          }
           stream = st; camError = '';
           render();
           notifyGateChange();
@@ -3019,6 +3097,8 @@
           openLiveOverlay();
         })
         .catch(function (err) {
+          cameraOpening = false;
+          if (myCamReq !== cameraReqSeq) return;
           /* Say WHICH refusal it was. A generic failure for a denied permission and an absent
            * camera sends the viewer looking in two different wrong places. */
           camError = err && err.name === 'NotAllowedError' ? 'camera access denied'
@@ -3038,11 +3118,12 @@
           '<button class="camctl" type="button" data-live-return>' + esc(liveRequirementError.action) + '</button>';
       }
       if (stream) {
+        var liveBgName = (current() && typeof current().bg === 'number' && BACKGROUNDS[current().bg])
+          ? BACKGROUNDS[current().bg]
+          : 'Live mirror';
         return '<div class="lookframe" data-state="live">' +
             '<video class="lookframe__cam" data-cam autoplay playsinline muted></video>' +
-            '<span class="lookframe__cap">' + esc(liveSwitchInFlight
-              ? 'Switching look…'
-              : BACKGROUNDS[current().bg != null ? current().bg : 0]) + '</span>' +
+            '<span class="lookframe__cap">' + esc(liveSwitchInFlight ? 'Switching look…' : liveBgName) + '</span>' +
           '</div>' +
           '<button class="camctl" type="button" data-open-look-picker' +
             (liveSwitchInFlight ? ' disabled' : '') + '>Switch look</button>' +
@@ -3333,20 +3414,20 @@
        * time estimate orb with no retry control. */
       if (actionError) {
         var inputFailure = actionError.kind === 'look' && inputReplacementError(actionError);
-        showRoot.innerHTML = scene(inputFailure ? 'look-needs-input' : 'failed-' + actionError.kind,
-          inputFailure ? inputFailureWindow(actionError) : failureWindow(actionError));
+        setShowHtml(scene(inputFailure ? 'look-needs-input' : 'failed-' + actionError.kind,
+          inputFailure ? inputFailureWindow(actionError) : failureWindow(actionError)));
         applyEnabled();
         return;
       }
 
       if (!pending && !looks.length) {
-        showRoot.innerHTML = scene('waiting-' + step, waitingWindow());
+        setShowHtml(scene('waiting-' + step, waitingWindow()));
         applyEnabled();
         return;
       }
 
       if (pending) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)'));
+        setShowHtml(scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)')));
         applyEnabled();
         return;
       }
@@ -3356,7 +3437,7 @@
        * no action row: what a viewer may do with a look is a question about a finished
        * look. This is where the journey rests until a real result arrives. */
       if (!hasResult()) {
-        showRoot.innerHTML = scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)'));
+        setShowHtml(scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)')));
         applyEnabled();
         return;
       }
@@ -3365,12 +3446,12 @@
        * first-appearance evidence needs another pass. Show the image and a
        * retry affordance instead of replacing it with an endless orb. */
       if (lookReview) {
-        showRoot.innerHTML = scene('look-review',
+        setShowHtml(scene('look-review',
           lookResultFrame() +
           '<div class="review-actions" role="status">' +
             '<span class="glass__lede">Your look is assembled</span>' +
             '<button class="glass__cta" type="button" data-retry-action>Try again</button>' +
-          '</div>');
+          '</div>'));
         applyEnabled();
         return;
       }
@@ -3380,10 +3461,10 @@
         && l && l.actionResults && l.actionResults.shoot
         && l.actionResults.shoot.readyCount > 0;
       if (progressiveShoot) {
-        showRoot.innerHTML = scene('shoot-progress',
+        setShowHtml(scene('shoot-progress',
           '<div class="glass__eyebrow">PHOTOSHOOT · IN PROGRESS</div>' +
           resultFrame(resultCaption(l), 'ready') +
-          '<p class="glass__lede">Ready frames are already saved. Remaining frames are verified and retried automatically.</p>');
+          '<p class="glass__lede">Ready frames are already saved. Remaining frames are verified and retried automatically.</p>'));
         applyEnabled();
         return;
       }
@@ -3391,8 +3472,8 @@
       /* An action (shoot/fash/bg) is working and no Fashion Shoot frame is ready
        * yet. The orb is truthful only for this short initial gap. */
       if (pendingAction) {
-        showRoot.innerHTML = scene('pending-' + pendingAction.kind,
-          orbWindow(pendingAction.kind, actionWaitingCopy(pendingAction.kind)));
+        setShowHtml(scene('pending-' + pendingAction.kind,
+          orbWindow(pendingAction.kind, actionWaitingCopy(pendingAction.kind))));
         applyEnabled();
         return;
       }
@@ -3406,17 +3487,24 @@
                : view === 'live'  ? 'Live try-on' : null;
       var cap = view === 'live' ? 'Open the mirror' : resultCaption(l);
 
-      showRoot.innerHTML = scene(view,
+      var showChanged = setShowHtml(scene(view,
         (head ? '<div class="glass__eyebrow">' + head + '</div>' : '') +
         (view === 'live' ? liveWindow() : view === 'look' ? lookResultFrame() : resultFrame(cap, 'ready')) +
         (view === 'look' ? '' :
           '<div class="glass__rows glass__rows--show">' +
             '<div class="glass__row"><span>Pieces</span> ' + l.items.length + ' ' +
               plural(l.items.length, 'piece', 'pieces', 'pieces') + '</div>' +
-            (l.bg != null ? '<div class="glass__row"><span>Scene</span> ' + esc(BACKGROUNDS[l.bg]) + '</div>' : '') +
+            (typeof l.bg === 'number' && BACKGROUNDS[l.bg] ? '<div class="glass__row"><span>Scene</span> ' + esc(BACKGROUNDS[l.bg]) + '</div>' : '') +
           '</div>') +
         qaEvidenceBlock(l) +
-        actionBlocks());
+        actionBlocks()));
+      if (showChanged && view === 'live' && stream) {
+        var mirrorCam = showRoot.querySelector('[data-cam]');
+        if (mirrorCam && mirrorCam.srcObject !== stream) {
+          mirrorCam.srcObject = stream;
+          mirrorCam.play().catch(function () {});
+        }
+      }
       applyEnabled();
     }
 
@@ -3586,6 +3674,9 @@
       var task = ++uploadTaskId;
       preparingFiles = true;
       uploadError = '';
+      if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
+        liveStart.hidden = !canStartServerLive();
+      }
       render();
       notifyGateChange();
       try {

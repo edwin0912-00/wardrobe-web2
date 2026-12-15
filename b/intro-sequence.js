@@ -46,7 +46,15 @@
     var canvas = options.canvas || null;
     var url = options.url || '';
     var onReady = typeof options.onReady === 'function' ? options.onReady : null;
-    var maxCache = Math.max(8, Number(options.maxCache) || 28);
+    var isCompactViewport = !!(global && (
+      (typeof global.innerWidth === 'number' && global.innerWidth > 0 && global.innerWidth <= 820) ||
+      (typeof global.matchMedia === 'function' && (
+        global.matchMedia('(max-width: 820px)').matches ||
+        global.matchMedia('(pointer: coarse)').matches
+      ))
+    ));
+    var defaultMaxCache = isCompactViewport ? 18 : 36;
+    var maxCache = Math.max(8, Number(options.maxCache) || defaultMaxCache);
     var fetchImpl = options.fetch || (global && global.fetch ? global.fetch.bind(global) : null);
     var createBitmapImpl = options.createImageBitmap ||
       (global && typeof global.createImageBitmap === 'function' ? global.createImageBitmap.bind(global) : null);
@@ -73,6 +81,80 @@
     var inflight = new Set();
     var pendingQueue = [];
     var abortController = typeof AbortController === 'function' ? new AbortController() : null;
+    var cachedRectW = 0;
+    var cachedRectH = 0;
+    var resizeObserver = null;
+    var idleHandle = null;
+    var idleUsesRic = false;
+
+    function measureCanvasRect() {
+      if (!canvas || typeof canvas.getBoundingClientRect !== 'function') return;
+      var rect = canvas.getBoundingClientRect();
+      if (rect && rect.width > 1 && rect.height > 1) {
+        cachedRectW = rect.width;
+        cachedRectH = rect.height;
+      }
+    }
+
+    measureCanvasRect();
+    if (canvas && global && typeof global.ResizeObserver === 'function') {
+      try {
+        resizeObserver = new global.ResizeObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            var cr = entries[i] && entries[i].contentRect;
+            if (cr && cr.width > 1 && cr.height > 1) {
+              cachedRectW = cr.width;
+              cachedRectH = cr.height;
+            }
+          }
+        });
+        resizeObserver.observe(canvas);
+      } catch (_e) {
+        resizeObserver = null;
+      }
+    }
+
+    function cancelIdleWarmup() {
+      if (idleHandle === null) return;
+      if (idleUsesRic && global && typeof global.cancelIdleCallback === 'function') {
+        try { global.cancelIdleCallback(idleHandle); } catch (_e) {}
+      } else if (global && typeof global.clearTimeout === 'function') {
+        try { global.clearTimeout(idleHandle); } catch (_e) {}
+      }
+      idleHandle = null;
+    }
+
+    function scheduleKeyframeWarmup() {
+      if (destroyed || !pack || pack.count < 6) return;
+      var keyframes = [];
+      var slots = 6;
+      for (var s = 1; s <= slots; s++) {
+        var idx = Math.round((s / (slots + 1)) * (pack.count - 1));
+        if (idx > 0 && idx < pack.count && keyframes.indexOf(idx) === -1) keyframes.push(idx);
+      }
+      var cursor = 0;
+      function scheduleNext() {
+        if (destroyed || cursor >= keyframes.length) { idleHandle = null; return; }
+        var run = function () {
+          idleHandle = null;
+          if (destroyed || !pack || lastHidden) return;
+          if (cache.size < maxCache) {
+            enqueue(keyframes[cursor]);
+            pumpQueue();
+          }
+          cursor++;
+          if (cursor < keyframes.length) scheduleNext();
+        };
+        if (global && typeof global.requestIdleCallback === 'function') {
+          idleUsesRic = true;
+          idleHandle = global.requestIdleCallback(run, { timeout: 600 });
+        } else if (global && typeof global.setTimeout === 'function') {
+          idleUsesRic = false;
+          idleHandle = global.setTimeout(run, 120);
+        }
+      }
+      scheduleNext();
+    }
 
     function closeBitmap(bmp) {
       if (bmp && typeof bmp.close === 'function') {
@@ -109,10 +191,9 @@
 
     function syncCanvasSize() {
       if (!canvas || !pack) return false;
-      var rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
       var dpr = Math.min((global && global.devicePixelRatio) || 1, 2);
-      var cssW = rect && rect.width > 1 ? rect.width : pack.width;
-      var cssH = rect && rect.height > 1 ? rect.height : pack.height;
+      var cssW = cachedRectW > 1 ? cachedRectW : pack.width;
+      var cssH = cachedRectH > 1 ? cachedRectH : pack.height;
       // Cap backing store to pack's native 1280px width on desktop/portrait so drawImage stays <0.3ms.
       var targetW = Math.max(1, Math.min(pack.width, Math.round(cssW * dpr)));
       var targetH = Math.max(1, Math.min(Math.round(pack.width * 2.2), Math.round(cssH * dpr)));
@@ -262,12 +343,20 @@
       enqueue(targetIdx + scrollDir * 3);
       enqueue(targetIdx + scrollDir * 4);
       enqueue(targetIdx - scrollDir);
-      if (pendingQueue.length > 16) pendingQueue.length = 16;
+      if (pendingQueue.length > 16) {
+        pendingQueue.sort(function (a, b) {
+          if (a === targetIdx) return -1;
+          if (b === targetIdx) return 1;
+          return Math.abs(a - targetIdx) - Math.abs(b - targetIdx);
+        });
+        pendingQueue.length = 16;
+      }
       pumpQueue();
       return true;
     }
 
     function resize() {
+      if (!resizeObserver) measureCanvasRect();
       if (!ready || !pack || lastHidden) return;
       var hit = findNearestCached(lastRequestedIdx);
       if (hit) {
@@ -303,6 +392,7 @@
             for (var k = 1; k <= 12; k++) enqueue(Math.min(pack.count - 1, firstIdx + k));
             if (firstIdx !== 0) enqueue(0);
             pumpQueue();
+            scheduleKeyframeWarmup();
             if (onReady) onReady();
             return true;
           });
@@ -333,6 +423,11 @@
       },
       destroy: function () {
         destroyed = true;
+        cancelIdleWarmup();
+        if (resizeObserver) {
+          try { resizeObserver.disconnect(); } catch (_e) {}
+          resizeObserver = null;
+        }
         pendingQueue.length = 0;
         if (abortController) {
           try { abortController.abort(); } catch (_e) {}

@@ -716,9 +716,6 @@
           }
         });
         window.introSequence = introSequence;
-        window.addEventListener('resize', function () {
-          if (introSequence) introSequence.resize();
-        }, { passive: true });
       }
       introVideo.addEventListener('seeked', revealIntroFrame, { once: true });
       introVideo.addEventListener('timeupdate', revealIntroFrame, { once: true });
@@ -809,6 +806,7 @@
       },
       onFrame: function (frame) {
         if (screenSurfaces) screenSurfaces.update(frame);
+        if (frame && frame.leg >= 2) ensurePipelineDeck();
         if (pipelineDeck) pipelineDeck.onCameraFrame(frame);
       },
       onSpeed: function (s) { if (window.score) window.score.setSpeed(s); },
@@ -887,7 +885,8 @@
        appear as an untracked white rectangle. The adapter owns the terminal reversible
        handoff, while the engine continues to own the cinematic camera before and after it. */
     var terminalCameraSettle = null;
-    if (window.WardrobePipelineDeck && screenSurfaces) {
+    function ensurePipelineDeck() {
+      if (pipelineDeck || !window.WardrobePipelineDeck || !screenSurfaces) return pipelineDeck;
       pipelineDeck = WardrobePipelineDeck.create({
         surface: screenSurfaces,
         sourceUrl: 'zeely-pipeline-clients.html?v=20261213-n1',
@@ -922,6 +921,7 @@
         /* The adapter already renders a bounded error state in its own shadow tree. The
            measured laptop stays hidden because no unverified document is mounted. */
       });
+      return pipelineDeck;
     }
 
     window.ui = WardrobeUI.create({
@@ -1043,6 +1043,7 @@
         if (howTravelPending) return;
         howTravelPending = true;
         howBtn.disabled = true;
+        ensurePipelineDeck();
         var laptop = document.querySelector('[data-laptop-surface]');
         /* A direct HOW request is a real navigation intent: on iPhone make its
            terminal clip the next single native prewarm instead of silently waiting

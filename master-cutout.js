@@ -75,13 +75,25 @@
   }
 
   function decode(blob) {
-    if (typeof global.createImageBitmap === 'function') return global.createImageBitmap(blob);
+    if (typeof global.createImageBitmap === 'function') {
+      return global.createImageBitmap(blob).then(function (bitmap) {
+        return { image: bitmap, revokeUrl: '' };
+      });
+    }
     return new Promise(function (resolve, reject) {
-      if (!global.document || !global.document.createElement) return reject(new Error('Image decoding unavailable'));
+      if (!global.document || !global.document.createElement || !global.URL || typeof global.URL.createObjectURL !== 'function') {
+        return reject(new Error('Image decoding unavailable'));
+      }
+      var objectUrl = global.URL.createObjectURL(blob);
       var image = global.document.createElement('img');
-      image.onload = function () { resolve(image); };
-      image.onerror = function () { reject(new Error('Image decoding failed')); };
-      image.src = global.URL.createObjectURL(blob);
+      image.onload = function () { resolve({ image: image, revokeUrl: objectUrl }); };
+      image.onerror = function () {
+        if (typeof global.URL.revokeObjectURL === 'function') {
+          try { global.URL.revokeObjectURL(objectUrl); } catch (_) {}
+        }
+        reject(new Error('Image decoding failed'));
+      };
+      image.src = objectUrl;
     });
   }
 
@@ -104,7 +116,21 @@
     }
   }
 
-  async function create(masterUrl, knownSourceSha256) {
+  var jobTail = Promise.resolve();
+
+  function yieldToMain() {
+    return new Promise(function (resolve) {
+      if (typeof global.requestIdleCallback === 'function') {
+        global.requestIdleCallback(function () { resolve(); }, { timeout: 60 });
+      } else if (typeof global.setTimeout === 'function') {
+        global.setTimeout(resolve, 0);
+      } else {
+        resolve();
+      }
+    });
+  }
+
+  async function runCreate(masterUrl, knownSourceSha256) {
     var sourceUrl = String(masterUrl || '');
     if (!sourceUrl || typeof global.fetch !== 'function') return null;
     if (isPreviewOnlyUrl(sourceUrl)) {
@@ -124,34 +150,50 @@
     var nativeBlob = stored ? stored.blob : null;
     var nativeSha256 = stored ? stored.nativeSha256 : null;
     if (!nativeBlob) {
-      var bitmap = await decode(new Blob([sourceBytes], { type: sourceResponse.headers.get('content-type') || 'image/png' }));
-      var canvas = global.document && global.document.createElement
-        ? global.document.createElement('canvas') : null;
-      if (!canvas) throw new Error('Canvas unavailable');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      var context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
-      if (!context) throw new Error('Canvas unavailable');
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      if (typeof bitmap.close === 'function') bitmap.close();
-      var pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      if (!global.WardrobeMediaPreview || typeof global.WardrobeMediaPreview.removeEdgeBackground !== 'function') {
-        throw new Error('Native cutout operation unavailable');
+      var decoded = null;
+      var bitmap = null;
+      var canvas = null;
+      try {
+        decoded = await decode(new Blob([sourceBytes], { type: sourceResponse.headers.get('content-type') || 'image/png' }));
+        bitmap = decoded && decoded.image ? decoded.image : decoded;
+        canvas = global.document && global.document.createElement
+          ? global.document.createElement('canvas') : null;
+        if (!canvas) throw new Error('Canvas unavailable');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        var context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
+        if (!context) throw new Error('Canvas unavailable');
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        var pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        if (!global.WardrobeMediaPreview || typeof global.WardrobeMediaPreview.removeEdgeBackground !== 'function') {
+          throw new Error('Native cutout operation unavailable');
+        }
+        global.WardrobeMediaPreview.removeEdgeBackground(pixels, {
+          whiteThreshold: 238,
+          whiteChroma: 18,
+          /* On the dark answer mirror a semitransparent white matte reads as a
+           * low-quality pixel fringe.  This operation is at native source size;
+           * remove the edge-connected white matte fully, then make the compact
+           * WebP only from this native alpha asset. */
+          featherAlpha: 0,
+        });
+        context.putImageData(pixels, 0, 0);
+        nativeBlob = await pngBlob(canvas);
+        nativeSha256 = await digest(await nativeBlob.arrayBuffer());
+        await storeNative(sourceSha256, nativeSha256, nativeBlob);
+      } finally {
+        if (bitmap && typeof bitmap.close === 'function') {
+          try { bitmap.close(); } catch (_) {}
+        }
+        if (decoded && decoded.revokeUrl && global.URL && typeof global.URL.revokeObjectURL === 'function') {
+          try { global.URL.revokeObjectURL(decoded.revokeUrl); } catch (_) {}
+        }
+        if (canvas) {
+          canvas.width = 1;
+          canvas.height = 1;
+        }
       }
-      global.WardrobeMediaPreview.removeEdgeBackground(pixels, {
-        whiteThreshold: 238,
-        whiteChroma: 18,
-        /* On the dark answer mirror a semitransparent white matte reads as a
-         * low-quality pixel fringe.  This operation is at native source size;
-         * remove the edge-connected white matte fully, then make the compact
-         * WebP only from this native alpha asset. */
-        featherAlpha: 0,
-      });
-      context.putImageData(pixels, 0, 0);
-      nativeBlob = await pngBlob(canvas);
-      nativeSha256 = await digest(await nativeBlob.arrayBuffer());
-      await storeNative(sourceSha256, nativeSha256, nativeBlob);
     }
 
     var nativeUrl = global.URL && global.URL.createObjectURL ? global.URL.createObjectURL(nativeBlob) : '';
@@ -168,6 +210,14 @@
       previewSha256: previewSha256,
       previewSourceNativeSha256: previewSha256 ? nativeSha256 : null,
     };
+  }
+
+  function create(masterUrl, knownSourceSha256) {
+    var run = jobTail.then(function () {
+      return runCreate(masterUrl, knownSourceSha256);
+    });
+    jobTail = run.catch(function () {}).then(yieldToMain);
+    return run;
   }
 
   global.WardrobeMasterCutout = Object.freeze({ create: create, cacheName: CACHE_NAME });

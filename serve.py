@@ -32,7 +32,7 @@ OBSERVABILITY_EVENTS = {
 }
 SAFE_OBSERVABILITY_TOKEN = re.compile(r"[^a-z0-9_.-]+")
 IMMUTABLE_MEDIA_PREFIXES = ("/b/assets/", "/b/audio/")
-IMMUTABLE_MEDIA_EXTENSIONS = {".mp4", ".mp3", ".jpg", ".jpeg", ".png", ".webp", ".avif"}
+IMMUTABLE_MEDIA_EXTENSIONS = {".mp4", ".mp3", ".jpg", ".jpeg", ".png", ".webp", ".avif", ".bin"}
 
 # Paths the cinematic client must never be able to reach through this origin.
 #

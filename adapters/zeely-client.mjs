@@ -160,7 +160,15 @@ export function createZeelyClient({
       ? await response.text()
       : await response.json().catch(() => ({}));
     if (!response.ok) {
-      const errorBody = typeof payload === 'object' && payload !== null ? payload : {};
+      let errorBody = {};
+      if (typeof payload === 'object' && payload !== null) {
+        errorBody = payload;
+      } else if (typeof payload === 'string' && payload.trim()) {
+        try {
+          const parsed = JSON.parse(payload);
+          if (parsed && typeof parsed === 'object') errorBody = parsed;
+        } catch {}
+      }
       const error = new ZeelyApiError(errorBody.error || `Zeely API returned ${response.status}`, {
         status: response.status,
         code: errorBody.code || null,
@@ -654,7 +662,7 @@ export function createZeelyClient({
      * deliberately explicit: a cinematic UI must never turn an arrival at a
      * mirror into an implicit paid or privacy-sensitive session.
      */
-    startLiveLook({
+    async startLiveLook({
       lookId,
       capability = null,
       privacyConsent = false,
@@ -665,10 +673,13 @@ export function createZeelyClient({
        * 40-second claim) into a Live request. When the capability changes, every visual
        * site gets the new limit through the same neutral client contract. */
       const app = capability?.app ?? capability?.default_app ?? null;
-      const rawLimit = capability?.max_session_seconds ?? capability?.maxSessionSeconds ?? null;
+      const rawLimit = capability?.max_session_seconds
+        ?? capability?.maxSessionSeconds
+        ?? capability?.consent?.maximum_session_seconds
+        ?? null;
       const maxSessionSeconds = Number(rawLimit);
       const hasServerLimit = Number.isFinite(maxSessionSeconds) && maxSessionSeconds > 0;
-      return request('/fal/realtime-token', {
+      const raw = await request('/fal/realtime-token', {
         method: 'POST',
         responseType: 'text',
         body: {
@@ -679,6 +690,18 @@ export function createZeelyClient({
           ...(hasServerLimit ? { max_session_seconds: maxSessionSeconds } : {}),
         },
       });
+      if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (trimmed.startsWith('{') || trimmed.startsWith('"')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed === 'string') return parsed;
+            if (parsed && typeof parsed.token === 'string') return parsed.token;
+          } catch {}
+        }
+        return trimmed;
+      }
+      return raw;
     },
 
     isTerminal(entity) { return terminal.has(String(entity?.status ?? '').toUpperCase()); },
