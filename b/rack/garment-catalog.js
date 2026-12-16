@@ -277,6 +277,133 @@ export const STUDIO_GARMENTS = Object.freeze([
   })
 ]);
 
+export const STUDIO_ARCHIVE_GARMENTS = Object.freeze([
+  Object.freeze({
+    id: 'overshirt',
+    title: 'Ivory Brushed Overshirt',
+    subtitle: 'Brushed cotton twill · relaxed drape',
+    material: 'cotton',
+    category: 'top',
+    mountType: 'hanger',
+    swatch: '#e8e3d8',
+    cutoutUrl: './assets/studio-overshirt.png',
+    demoUrl: '../demo/garment-overshirt.jpg',
+    glbUrl: null,
+    railNormX: 0.435,
+    widthRatio: 0.098,
+    heightRatio: 0.375,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.cotton.physics,
+    pbr: MATERIAL_PROFILES.cotton.pbr
+  }),
+  Object.freeze({
+    id: 'trench',
+    title: 'Stone Gabardine Trench',
+    subtitle: 'Water-repellent cotton gabardine · belted',
+    material: 'cotton',
+    category: 'outerwear',
+    mountType: 'hanger',
+    swatch: '#c6bcab',
+    cutoutUrl: './assets/studio-trench.png',
+    demoUrl: '../demo/garment-trench.jpg',
+    glbUrl: null,
+    railNormX: 0.482,
+    widthRatio: 0.102,
+    heightRatio: 0.455,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.cotton.physics,
+    pbr: MATERIAL_PROFILES.cotton.pbr
+  }),
+  Object.freeze({
+    id: 'trousers',
+    title: 'Charcoal Wool Trousers',
+    subtitle: 'Pleated virgin wool · tailored drape',
+    material: 'wool',
+    category: 'bottom',
+    mountType: 'hanger',
+    swatch: '#3c3f44',
+    cutoutUrl: './assets/studio-trousers.png',
+    demoUrl: '../demo/garment-trousers.jpg',
+    glbUrl: null,
+    railNormX: 0.530,
+    widthRatio: 0.084,
+    heightRatio: 0.425,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.wool.physics,
+    pbr: MATERIAL_PROFILES.wool.pbr
+  }),
+  Object.freeze({
+    id: 'hoodie',
+    title: 'Forest Graphic Hoodie',
+    subtitle: 'Heavyweight brushed knit · soft sway',
+    material: 'cashmere',
+    category: 'top',
+    mountType: 'hanger',
+    swatch: '#1d3528',
+    cutoutUrl: './assets/studio-hoodie.png',
+    demoUrl: '../demo/garment-hoodie.jpg',
+    glbUrl: null,
+    railNormX: 0.577,
+    widthRatio: 0.098,
+    heightRatio: 0.365,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.cashmere.physics,
+    pbr: MATERIAL_PROFILES.cashmere.pbr
+  }),
+  Object.freeze({
+    id: 'tote',
+    title: 'Espresso Leather Tote',
+    subtitle: 'Full-grain calfskin · architectural carry',
+    material: 'leather',
+    category: 'accessory',
+    mountType: 'shelf',
+    swatch: '#44322a',
+    cutoutUrl: './assets/studio-tote.png',
+    demoUrl: '../demo/garment-tote.jpg',
+    glbUrl: null,
+    railNormX: 0.625,
+    widthRatio: 0.068,
+    heightRatio: 0.165,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.leather.physics,
+    pbr: MATERIAL_PROFILES.leather.pbr
+  }),
+  Object.freeze({
+    id: 'boots',
+    title: 'Obsidian Chelsea Boots',
+    subtitle: 'Polished calfskin · stacked sole',
+    material: 'leather',
+    category: 'footwear',
+    mountType: 'plinth',
+    swatch: '#1c1d1f',
+    cutoutUrl: './assets/studio-boots.png',
+    demoUrl: '../demo/garment-boots.jpg',
+    glbUrl: null,
+    railNormX: 0.672,
+    widthRatio: 0.068,
+    heightRatio: 0.120,
+    isUserUpload: false,
+    needsMatting: false,
+    physics: MATERIAL_PROFILES.leather.physics,
+    pbr: MATERIAL_PROFILES.leather.pbr
+  })
+]);
+
+export const STUDIO_CAPSULES = Object.freeze({
+  signature: STUDIO_GARMENTS,
+  archive: STUDIO_ARCHIVE_GARMENTS
+});
+
+export function getCapsuleGarments(capsule = 'signature') {
+  const key = typeof capsule === 'string' ? capsule.toLowerCase().trim() : 'signature';
+  return STUDIO_CAPSULES[key] || STUDIO_GARMENTS;
+}
+
 const FORBIDDEN_CHARS_RE = /[\s\u0000-\u001f\u007f\\]|%(?:2e|2f|5c)/i;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_BLOB_RE = /^blob:(https?:\/\/[^/\s]+)\/[A-Za-z0-9._-]+$/i;
@@ -579,16 +706,18 @@ export function normalizeUserGarments(rawItems) {
   return normalized;
 }
 
-export function resolveRackGarments(userItems = []) {
+export function resolveRackGarments(userItems = [], options = {}) {
+  const capsuleKey = typeof options?.capsule === 'string' ? options.capsule : 'signature';
+  const baseCapsule = getCapsuleGarments(capsuleKey);
   const userList = normalizeUserGarments(userItems);
   const usedIds = new Set(userList.map((g) => g.id));
-  const studioPool = STUDIO_GARMENTS.filter((g) => !usedIds.has(g.id)).map((g) => ({
+  const studioPool = baseCapsule.filter((g) => !usedIds.has(g.id)).map((g) => ({
     ...g,
     physics: { ...g.physics },
     pbr: { ...g.pbr }
   }));
 
-  const targetCount = userList.length > 0 ? MAX_RACK_GARMENTS : STUDIO_GARMENTS.length;
+  const targetCount = userList.length > 0 ? MAX_RACK_GARMENTS : baseCapsule.length;
   const combined = [...userList, ...studioPool].slice(0, targetCount);
   const count = combined.length;
 

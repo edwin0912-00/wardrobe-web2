@@ -8,6 +8,10 @@ const STATE_LABELS = {
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const smoothstep = (edge0, edge1, x) => {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 function spherePoints(count) {
   const points = [];
@@ -22,6 +26,7 @@ function spherePoints(count) {
 }
 
 const BASE_SPHERE = spherePoints(280);
+const POOL_SIZE = BASE_SPHERE.length;
 const TRIANGLE_VERTS = [[0, -1], [0.9, 0.62], [-0.9, 0.62]];
 const SQUARE_VERTS = [[-0.72, -0.72], [0.72, -0.72], [0.72, 0.72], [-0.72, 0.72]];
 const compareZ = (a, b) => a.z - b.z;
@@ -43,7 +48,18 @@ function shapePointInto(progress, shape, out) {
   out[1] = a[1] + (b[1] - a[1]) * local;
 }
 
-function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
+function fadeOverflowInto(pool, activeCount) {
+  for (let index = activeCount; index < POOL_SIZE; index += 1) {
+    const anchor = pool[index % activeCount];
+    const slot = pool[index];
+    slot.x = anchor.x;
+    slot.y = anchor.y;
+    slot.z = anchor.z;
+    slot.alpha = 0;
+  }
+}
+
+function fillPoints(state, time, pool, scratchA, scratchB) {
   // Deliberately slow: the orb communicates sustained work, not a timer.
   time *= 0.34;
   if (state === 'shaping') {
@@ -62,10 +78,9 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
       slot.y = scratchA[1] + (scratchB[1] - scratchA[1]) * smooth;
       slot.z = 0;
       slot.alpha = 0.9;
-      activePoints[index] = slot;
     }
-    activePoints.length = count;
-    return activePoints;
+    fadeOverflowInto(pool, count);
+    return;
   }
 
   if (state === 'working') {
@@ -93,12 +108,11 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
         slot.y = ry * cp - z1 * sp;
         slot.z = pz;
         slot.alpha = 0.28 + (pz + 1) * 0.25;
-        activePoints[count] = slot;
         count += 1;
       }
     }
-    activePoints.length = count;
-    return activePoints;
+    fadeOverflowInto(pool, count);
+    return;
   }
 
   const cy = Math.cos(time * 0.42);
@@ -106,9 +120,8 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
   const pitch = 0.34 + Math.sin(time * 0.35) * 0.08;
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
-  const count = BASE_SPHERE.length;
 
-  for (let index = 0; index < count; index += 1) {
+  for (let index = 0; index < POOL_SIZE; index += 1) {
     const base = BASE_SPHERE[index];
     let x = base[0];
     let y = base[1];
@@ -121,9 +134,8 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
       z *= wave;
     }
     if (state === 'solving') {
-      const band = Math.floor((y + 1) * 4);
-      const bYaw = Math.sin(time * 0.8 + band) * 0.22;
-      const bPitch = band % 2 ? 0.12 : -0.12;
+      const bYaw = Math.sin(time * 0.72 + y * 3.2) * 0.24;
+      const bPitch = Math.cos(time * 0.54 + y * 2.6) * 0.12;
       const bcy = Math.cos(bYaw);
       const bsy = Math.sin(bYaw);
       const bcp = Math.cos(bPitch);
@@ -137,7 +149,7 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
     }
     if (state === 'composing') {
       const ribbon = Math.abs(y - 0.2 * Math.sin(Math.atan2(z, x) * 3 - time * 2));
-      alpha = ribbon < 0.26 ? 0.95 : 0.07;
+      alpha = 0.12 + 0.84 * smoothstep(0.36, 0.04, ribbon);
     }
     const x1 = x * cy + z * sy;
     const z1 = -x * sy + z * cy;
@@ -145,18 +157,17 @@ function fillPoints(state, time, pool, activePoints, scratchA, scratchB) {
     const pz = y * sp + z1 * cp;
     if (state === 'searching') {
       const angle = Math.atan2(pz, x1);
-      const scanner = Math.abs(Math.atan2(Math.sin(angle - time * 1.8), Math.cos(angle - time * 1.8)));
-      alpha = scanner < 0.25 && pz > -0.2 ? 1 : 0.22 + (pz + 1) * 0.18;
+      const diff = Math.atan2(Math.sin(angle - time * 1.8), Math.cos(angle - time * 1.8));
+      const beam = Math.exp(-(diff * diff) / 0.16) * smoothstep(-0.35, 0.25, pz);
+      const baseAlpha = 0.2 + (pz + 1) * 0.16;
+      alpha = baseAlpha + (1 - baseAlpha) * beam;
     }
     const slot = pool[index];
     slot.x = x1;
     slot.y = py;
     slot.z = pz;
     slot.alpha = alpha;
-    activePoints[index] = slot;
   }
-  activePoints.length = count;
-  return activePoints;
 }
 
 export function createThinkingOrb(canvas, initialState = 'listening') {
@@ -165,10 +176,13 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
   let frame = 0;
   let visible = true;
   let destroyed = false;
+  let initialized = false;
+  let lastTimeMs = 0;
   let logicalSize = 58;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const pointPool = Array.from({ length: BASE_SPHERE.length }, () => ({ x: 0, y: 0, z: 0, alpha: 0 }));
-  const activePoints = [];
+  const targetPool = Array.from({ length: POOL_SIZE }, () => ({ x: 0, y: 0, z: 0, alpha: 0 }));
+  const currPool = Array.from({ length: POOL_SIZE }, () => ({ x: 0, y: 0, z: 0, alpha: 0 }));
+  const renderPoints = [];
   const scratchA = [0, 0];
   const scratchB = [0, 0];
 
@@ -186,32 +200,90 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
+  function stop() {
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    lastTimeMs = 0;
+  }
+
   function draw(timeMs) {
     if (destroyed) return;
+    frame = 0;
     const size = logicalSize || (canvas.width / Math.min(window.devicePixelRatio || 1, 2));
     context.clearRect(0, 0, size, size);
-    const radius = size * 0.39;
-    const half = size * 0.5;
-    const points = fillPoints(
-      state,
-      reducedMotion.matches ? 0.6 : timeMs / 1000,
-      pointPool,
-      activePoints,
-      scratchA,
-      scratchB,
-    );
-    points.sort(compareZ);
-    for (let i = 0; i < points.length; i += 1) {
-      const point = points[i];
-      const depth = (point.z + 1) / 2;
+
+    const dt = lastTimeMs > 0 ? clamp((timeMs - lastTimeMs) / 1000, 0.001, 0.05) : 1 / 60;
+    lastTimeMs = timeMs;
+
+    const t = reducedMotion.matches ? 0.6 : timeMs / 1000;
+    fillPoints(state, t, targetPool, scratchA, scratchB);
+
+    const lerp = !initialized || reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 4.6);
+    initialized = true;
+
+    let activeCount = 0;
+    for (let i = 0; i < POOL_SIZE; i += 1) {
+      const curr = currPool[i];
+      const target = targetPool[i];
+      if (lerp >= 1) {
+        curr.x = target.x;
+        curr.y = target.y;
+        curr.z = target.z;
+        curr.alpha = target.alpha;
+      } else {
+        curr.x += (target.x - curr.x) * lerp;
+        curr.y += (target.y - curr.y) * lerp;
+        curr.z += (target.z - curr.z) * lerp;
+        curr.alpha += (target.alpha - curr.alpha) * lerp;
+      }
+      if (curr.alpha > 0.008) {
+        renderPoints[activeCount] = curr;
+        activeCount += 1;
+      }
+    }
+    renderPoints.length = activeCount;
+    renderPoints.sort(compareZ);
+
+    const breathe = reducedMotion.matches ? 1 : 1 + 0.025 * Math.sin(t * 1.15);
+    const driftX = reducedMotion.matches ? 0 : Math.sin(t * 0.43) * size * 0.012;
+    const driftY = reducedMotion.matches ? 0 : Math.cos(t * 0.31) * size * 0.012;
+    const radius = size * 0.385 * breathe;
+    const cx = size * 0.5 + driftX;
+    const cy = size * 0.5 + driftY;
+
+    /* Subtle monochrome graphite/milk halo — strictly neutral grayscale, zero hue leak. */
+    const haloRadius = radius * 1.18;
+    const halo = context.createRadialGradient(cx, cy, 0, cx, cy, haloRadius);
+    halo.addColorStop(0, 'rgba(196,196,196,0.11)');
+    halo.addColorStop(0.55, 'rgba(136,136,136,0.045)');
+    halo.addColorStop(1, 'rgba(90,90,90,0)');
+    context.fillStyle = halo;
+    context.beginPath();
+    context.arc(cx, cy, haloRadius, 0, Math.PI * 2);
+    context.fill();
+
+    for (let i = 0; i < activeCount; i += 1) {
+      const point = renderPoints[i];
+      const depth = clamp((point.z + 1) * 0.5, 0, 1);
       const dot = Math.max(0.55, size * (0.008 + depth * 0.012));
       /* The orb belongs to the mirror's graphite/milk material palette. Depth controls
        * luminance only: no hue is allowed to leak in as a product-status colour. */
       const tone = Math.round(34 + depth * 154);
-      const alpha = clamp(point.alpha * (0.62 + depth * 0.32), 0.06, 0.94);
+      const alpha = clamp(point.alpha * (0.62 + depth * 0.32), 0, 0.94);
+      if (alpha <= 0.008) continue;
+      const px = cx + point.x * radius;
+      const py = cy + point.y * radius;
+      if (alpha > 0.14) {
+        context.fillStyle = `rgba(${tone},${tone},${tone},${(alpha * 0.22).toFixed(3)})`;
+        context.beginPath();
+        context.arc(px, py, dot * 1.65, 0, Math.PI * 2);
+        context.fill();
+      }
       context.fillStyle = `rgba(${tone},${tone},${tone},${alpha})`;
       context.beginPath();
-      context.arc(half + point.x * radius, half + point.y * radius, dot, 0, Math.PI * 2);
+      context.arc(px, py, dot, 0, Math.PI * 2);
       context.fill();
     }
     if (!destroyed && visible && !document.hidden && !reducedMotion.matches) {
@@ -221,7 +293,7 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
 
   function start() {
     if (destroyed) return;
-    cancelAnimationFrame(frame);
+    stop();
     resize();
     draw(performance.now());
   }
@@ -229,7 +301,7 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
   function onVisibilityChange() {
     if (destroyed) return;
     if (!document.hidden && visible) start();
-    else cancelAnimationFrame(frame);
+    else stop();
   }
 
   function onReducedMotionChange() {
@@ -241,7 +313,7 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
         if (destroyed) return;
         visible = entry.isIntersecting;
         if (visible) start();
-        else cancelAnimationFrame(frame);
+        else stop();
       })
     : null;
   if (observer) observer.observe(canvas);
@@ -260,13 +332,12 @@ export function createThinkingOrb(canvas, initialState = 'listening') {
       state = STATE_LABELS[nextState] ? nextState : 'working';
       canvas.dataset.state = state;
       canvas.setAttribute('aria-label', `${STATE_LABELS[state]} pipeline activity`);
-      start();
+      if (!frame || reducedMotion.matches) start();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      cancelAnimationFrame(frame);
-      frame = 0;
+      stop();
       if (observer) observer.disconnect();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibilityChange);

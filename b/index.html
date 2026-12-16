@@ -254,6 +254,13 @@
 <script src="../audio.js"></script>
 <script>
 (function () {
+  if (window.Telegram && window.Telegram.WebApp) {
+    try {
+      if (typeof window.Telegram.WebApp.expand === 'function') window.Telegram.WebApp.expand();
+      if (typeof window.Telegram.WebApp.disableVerticalSwipes === 'function') window.Telegram.WebApp.disableVerticalSwipes();
+    } catch (_) {}
+  }
+
   /* SCENE ONE IS DECIDED: variant D, 2026-07-29. Three earlier candidates (A/B/C) and the
    * original all lived behind a ?s1= switch for comparison — the owner picked D as final
    * ("якщо це було Д, добре... але це основна зараз") and asked for the rest archived, not
@@ -591,7 +598,7 @@
     /* The exact prepared source and threshold are visible for QA without exposing
        private media or inventing a playback result. */
     window.scorePreparedFrom = from || 'unknown';
-    window.score = WardrobeAudio.create({
+    var audio = WardrobeAudio.create({
       tracks: TRACKS.map(function (t) { return blobs[t] || t; }),
       /* Keep the intended state audible. If autoplay is blocked, audio.js waits for
          a real gesture and starts audible on that gesture; it never unlocks muted. */
@@ -616,6 +623,8 @@
       echoMax: 0.80,
       feedbackMax: 0.66
     });
+    window.score = audio;
+    window.wardrobeAudio = audio;
   }
 
   function requestScoreAtHalf(blobs, ratio) {

@@ -37,6 +37,65 @@
 (function (global) {
   'use strict';
 
+  var LOOK_PROGRESS_STAGES = [
+    { step: 1, total: 5, pct: 18, label: 'Preparing photo & garments', orbState: 'listening' },
+    { step: 2, total: 5, pct: 38, label: 'Isolating garments', orbState: 'searching' },
+    { step: 3, total: 5, pct: 58, label: 'Building studio avatar', orbState: 'shaping' },
+    { step: 4, total: 5, pct: 78, label: 'Fitting your look', orbState: 'composing' },
+    { step: 5, total: 5, pct: 92, label: 'Studio quality check', orbState: 'working' }
+  ];
+
+  function matchLookProgressStage(raw) {
+    if (typeof raw !== 'string') return null;
+    var text = raw.trim().toUpperCase();
+    if (!text) return null;
+    if (/(?:^|[^A-Z0-9])(QA|LOCK|LOCKING|FINALIZING|FINALIZE|OUTPUT)(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[4];
+    }
+    if (/(?:^|[^A-Z0-9])(OUTFIT|DRESSING|TRY_ON|TRY-ON|TRYON)(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[3];
+    }
+    if (/(?:^|[^A-Z0-9])AVATAR(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[2];
+    }
+    if (/(?:^|[^A-Z0-9])GENERATING(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[3];
+    }
+    if (/(?:^|[^A-Z0-9])(CONDITIONING|GARMENT|CUTOUT|REFERENCE|ISOLATING)(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[1];
+    }
+    if (/(?:^|[^A-Z0-9])(QUEUED|UPLOADING|PREFLIGHT|PASSPORT)(?:[^A-Z0-9]|$)/.test(text)) {
+      return LOOK_PROGRESS_STAGES[0];
+    }
+    return null;
+  }
+
+  function mapRunToLookProgress(run, fallbackPhase) {
+    var vc = run && run.visual_checkpoint && typeof run.visual_checkpoint === 'object'
+      ? run.visual_checkpoint : null;
+    var candidates = [
+      vc && vc.stage,
+      run && run.phase,
+      vc && vc.title,
+      run && run.message,
+      fallbackPhase
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      var hit = matchLookProgressStage(candidates[i]);
+      if (hit) return hit;
+    }
+    return LOOK_PROGRESS_STAGES[0];
+  }
+
+  function normalizeRackDemoUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+    var trimmed = rawUrl.trim();
+    if (!trimmed || /[\s\u0000-\u001f\u007f\\]|%(?:2e|2f|5c)/i.test(trimmed)) return null;
+    var match = /^(?:\.\.\/|\.\/|\/b\/)?(demo\/[A-Za-z0-9._/-]+(?:\?[A-Za-z0-9._=&-]+)?)$/.exec(trimmed);
+    if (!match || match[1].indexOf('..') >= 0) return null;
+    return '/b/' + match[1];
+  }
+
   var MAX_ITEMS = 5;
   var MIN_ITEMS = 1;
 
@@ -166,6 +225,102 @@
     var looks = [];
     var selected = -1;
     var pending = false;
+    var pendingStartedAt = 0;
+    var pendingActionStartedAt = 0;
+    var pendingActionTimerKind = null;
+    var pendingTimerId = null;
+    var lastArrivalRunId = '';
+    var lastHoverSfxAt = 0;
+
+    function clampPan(p) {
+      if (typeof p !== 'number' || !isFinite(p)) return 0;
+      return p < -0.75 ? -0.75 : p > 0.75 ? 0.75 : p;
+    }
+
+    function panFromUiInput(clientXOrPan) {
+      if (clientXOrPan && typeof clientXOrPan === 'object') {
+        var cx = typeof clientXOrPan.clientX === 'number' ? clientXOrPan.clientX : null;
+        if (cx === null && typeof clientXOrPan.getBoundingClientRect === 'function') {
+          var rect = clientXOrPan.getBoundingClientRect();
+          cx = rect.left + rect.width * 0.5;
+        }
+        var w = global.innerWidth || 1;
+        return cx === null ? 0 : clampPan((cx / w) * 1.4 - 0.7);
+      }
+      if (typeof clientXOrPan === 'number' && isFinite(clientXOrPan)) {
+        if (Math.abs(clientXOrPan) > 1 && global.innerWidth) {
+          return clampPan((clientXOrPan / global.innerWidth) * 1.4 - 0.7);
+        }
+        return clampPan(clientXOrPan);
+      }
+      return 0;
+    }
+
+    function playUiSfx(kind, clientXOrPan, weight) {
+      try {
+        var host = global.wardrobeAudio || global.score;
+        var sfx = host && host.sfx;
+        if (!sfx) return;
+        var pan = panFromUiInput(clientXOrPan);
+        if (kind === 'touch' && typeof sfx.playTouch === 'function') {
+          sfx.playTouch(pan);
+        } else if (kind === 'fabric' && typeof sfx.playFabric === 'function') {
+          sfx.playFabric(pan, typeof weight === 'number' ? weight : 0.65);
+        } else if (kind === 'arrival' && typeof sfx.playArrival === 'function') {
+          sfx.playArrival(pan);
+        } else if (kind === 'hover' && typeof sfx.playHoverTick === 'function') {
+          sfx.playHoverTick(pan);
+        }
+      } catch (ignore) {}
+    }
+
+    function formatElapsed(startedAt) {
+      var sec = startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function tickPendingElapsed() {
+      if (!pending && !pendingAction) {
+        syncPendingTimer();
+        return;
+      }
+      var el = showRoot && showRoot.querySelector ? showRoot.querySelector('[data-pending-elapsed]') : null;
+      if (!el) return;
+      var startedAt = pending ? pendingStartedAt : pendingActionStartedAt;
+      el.textContent = formatElapsed(startedAt);
+    }
+
+    function syncPendingTimer() {
+      if (pending) {
+        if (!pendingStartedAt) pendingStartedAt = Date.now();
+      } else {
+        pendingStartedAt = 0;
+      }
+      if (pendingAction) {
+        if (!pendingActionStartedAt || pendingActionTimerKind !== pendingAction.kind) {
+          pendingActionStartedAt = Date.now();
+          pendingActionTimerKind = pendingAction.kind;
+        }
+      } else {
+        pendingActionStartedAt = 0;
+        pendingActionTimerKind = null;
+      }
+      var active = !!(pending || pendingAction);
+      if (active) {
+        if (!pendingTimerId && typeof global.setInterval === 'function') {
+          pendingTimerId = global.setInterval(tickPendingElapsed, 1000);
+        }
+      } else if (pendingTimerId) {
+        if (typeof global.clearInterval === 'function') global.clearInterval(pendingTimerId);
+        pendingTimerId = null;
+      }
+    }
+
+    function pendingLookProgress() {
+      return mapRunToLookProgress(bridgeState && bridgeState.run, bridgeState && bridgeState.phase);
+    }
     /* A hydrated/saved look may be sent to the physical television before its
      * local transparent display derivative exists.  Keep a small idempotency
      * ledger so ordinary bridge polls do not repaint the same shelf entry. */
@@ -869,15 +1024,6 @@
       }
     }
 
-    function normalizeRackDemoUrl(rawUrl) {
-      if (typeof rawUrl !== 'string') return null;
-      var trimmed = rawUrl.trim();
-      if (!trimmed || /[\s\u0000-\u001f\u007f\\]|%(?:2e|2f|5c)/i.test(trimmed)) return null;
-      var match = /^(?:\.\.\/|\/b\/)?(demo\/[A-Za-z0-9._/-]+(?:\?[A-Za-z0-9._=&-]+)?)$/.exec(trimmed);
-      if (!match || match[1].indexOf('..') >= 0) return null;
-      return '/b/' + match[1];
-    }
-
     var SAVED_CATEGORY_TITLE = {
       outerwear: 'Outerwear',
       top: 'Top',
@@ -1575,6 +1721,7 @@
           pickerKind = null;
           awaitingAspect = null;
           mobileLookChooser = false;
+          playUiSfx('fabric', 0, 0.65);
           render();
           notifyGateChange();
           return Promise.resolve({ ok: true, id: matchedUser.id });
@@ -1627,6 +1774,7 @@
           pickerKind = null;
           awaitingAspect = null;
           mobileLookChooser = false;
+          playUiSfx('fabric', 0, 0.65);
           releaseUserLocks();
           return { ok: true, id: matchedUser.id };
         }).catch(function (err) {
@@ -1677,6 +1825,7 @@
         pickerKind = null;
         awaitingAspect = null;
         mobileLookChooser = false;
+        playUiSfx('fabric', 0, 0.65);
         render();
         notifyGateChange();
         return Promise.resolve({ ok: true, id: existingStudio.id });
@@ -2555,6 +2704,10 @@
               message: 'Your look is assembled. Try once more to complete the final check?',
               retryable: true,
             }) : null;
+            if (runId && runId !== lastArrivalRunId) {
+              lastArrivalRunId = runId;
+              playUiSfx('arrival', 0);
+            }
             if (typeof opts.onLookReady === 'function') opts.onLookReady();
           } else if (selected === at && step === 2) {
             lookReview = bridgeState.result.reviewRequired ? (bridgeState.review || {
@@ -2562,6 +2715,14 @@
               message: 'Your look is assembled. Try once more to complete the final check?',
               retryable: true,
             }) : null;
+          }
+        }
+        if (event && event.type === 'look:saved') {
+          var savedArrivalKey = (bridgeState.savedLook && bridgeState.savedLook.look_id) ||
+            (bridgeState.run && bridgeState.run.run_id) || 'look:saved';
+          if (savedArrivalKey !== lastArrivalRunId) {
+            lastArrivalRunId = savedArrivalKey;
+            playUiSfx('arrival', 0);
           }
         }
       } else {
@@ -2682,7 +2843,9 @@
         '<div class="pslots">' +
           photoSlot('main', 'Add your photo', '') +
           photoSlot('face', 'Portrait', 'optional') +
-        '</div>' + uploadNotice() +
+        '</div>' +
+        '<p class="upload-helper upload-helper--framing">Portraits and close-up selfies work — proportions balance automatically.</p>' +
+        uploadNotice() +
         (person.main && person.main.name === DEMO_STUDIO_MODEL.name
           ? '<p class="sample-selected">Studio photo selected</p>'
           : '<div class="demo-row">' +
@@ -3514,16 +3677,68 @@
       failed:    'solving'      // QA / повтор
     };
 
-    function orbWindow(state, label) {
-      var canon = ORB_CANON[state] || 'listening';
+    function orbWindow(state, label, meta) {
+      var canon = (meta && meta.canon) || ORB_CANON[state] || 'listening';
+      var progress = meta && meta.progress;
+      var elapsedStartedAt = meta && typeof meta.elapsedStartedAt === 'number' ? meta.elapsedStartedAt : null;
+      var liveAttr = (progress || elapsedStartedAt !== null) ? ' data-orb-live="' + esc(state) + '"' : '';
+      var footer;
+      if (progress) {
+        var stepText = '0' + progress.step + ' / 0' + progress.total + ' · ' + progress.label;
+        footer = '<div class="orbfield__progress">' +
+            '<span class="orbfield__stage" data-orb-stage>' + esc(stepText) + '</span>' +
+            '<div class="orbfield__track" aria-hidden="true"><span data-orb-bar style="width:' + progress.pct + '%"></span></div>' +
+            '<span class="orbfield__note">Usually 1–2 min · stays saved in Looks · <span class="orbfield__elapsed" data-pending-elapsed>' + esc(formatElapsed(elapsedStartedAt)) + '</span></span>' +
+          '</div>';
+      } else if (elapsedStartedAt !== null) {
+        footer = '<div class="orbfield__progress">' +
+            '<span class="orbfield__label">' + esc(label) + '</span>' +
+            '<span class="orbfield__note">Stays saved in Looks · <span class="orbfield__elapsed" data-pending-elapsed>' + esc(formatElapsed(elapsedStartedAt)) + '</span></span>' +
+          '</div>';
+      } else {
+        footer = '<span class="orbfield__label">' + esc(label) + '</span>';
+      }
       /* A canvas, not a stack of rings. In the answer mirror it occupies a deliberate
        * central field: large enough to read as the room thinking, still transparent enough
        * for the architecture to remain the image. */
-      return '<div class="orbfield orbfield--mirror" data-orb-state="' + esc(state) + '" role="status" aria-live="polite">' +
+      return '<div class="orbfield orbfield--mirror" data-orb-state="' + esc(state) + '"' + (progress ? ' data-orb-staged="1"' : '') + liveAttr + ' role="status" aria-live="polite">' +
           '<canvas class="orbfield__canvas" data-orb-canvas data-orb-canon="' + esc(canon) + '"' +
             ' width="384" height="384"></canvas>' +
-          '<span class="orbfield__label">' + esc(label) + '</span>' +
+          footer +
         '</div>';
+    }
+
+    function renderPendingLookOrb() {
+      var prog = pendingLookProgress();
+      var live = showRoot && showRoot.querySelector ? showRoot.querySelector('[data-orb-live="look"]') : null;
+      if (live) {
+        var canvas = live.querySelector('[data-orb-canvas]');
+        if (canvas) canvas.setAttribute('data-orb-canon', prog.orbState);
+        var stageEl = live.querySelector('[data-orb-stage]');
+        if (stageEl) stageEl.textContent = '0' + prog.step + ' / 0' + prog.total + ' · ' + prog.label;
+        var barEl = live.querySelector('[data-orb-bar]');
+        if (barEl && barEl.style) barEl.style.width = prog.pct + '%';
+        var elapsedEl = live.querySelector('[data-pending-elapsed]');
+        if (elapsedEl) elapsedEl.textContent = formatElapsed(pendingStartedAt);
+        return;
+      }
+      setShowHtml(scene('pending-look', orbWindow('look', prog.label, {
+        canon: prog.orbState,
+        progress: prog,
+        elapsedStartedAt: pendingStartedAt
+      })));
+    }
+
+    function renderPendingActionOrb(kind) {
+      var live = showRoot && showRoot.querySelector ? showRoot.querySelector('[data-orb-live="' + kind + '"]') : null;
+      if (live) {
+        var elapsedEl = live.querySelector('[data-pending-elapsed]');
+        if (elapsedEl) elapsedEl.textContent = formatElapsed(pendingActionStartedAt);
+        return;
+      }
+      setShowHtml(scene('pending-' + kind, orbWindow(kind, actionWaitingCopy(kind), {
+        elapsedStartedAt: pendingActionStartedAt
+      })));
     }
 
     /* Renders replace innerHTML, so a canvas that was drawing a moment ago is gone and a
@@ -3553,7 +3768,8 @@
     function waitingWindow() {
       if (step === 0) return orbWindow('materials', hasMain() ? 'Photo ready. Choose garments' : 'Your look will appear here');
       if (step === 1) return orbWindow('garments', hasItems() ? 'Pieces ready' : 'Waiting for garments');
-      return orbWindow('look', 'Creating your look · Fast mode (~1 min)');
+      var prog = pendingLookProgress();
+      return orbWindow('look', prog.label, { canon: prog.orbState, progress: prog, elapsedStartedAt: pendingStartedAt });
     }
 
     function actionWaitingCopy(kind) {
@@ -3777,6 +3993,7 @@
     }
 
     function renderShow() {
+      syncPendingTimer();
       /* The right mirror opens when a look is asked for, so the pending state is itself the
        * reveal. Before that there is no second mirror at all — not a stub, not a plate. */
       /* The right mirror is always the answer surface once the camera has settled.
@@ -3804,7 +4021,7 @@
       }
 
       if (pending) {
-        setShowHtml(scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)')));
+        renderPendingLookOrb();
         applyEnabled();
         return;
       }
@@ -3814,7 +4031,7 @@
        * no action row: what a viewer may do with a look is a question about a finished
        * look. This is where the journey rests until a real result arrives. */
       if (!hasResult()) {
-        setShowHtml(scene('pending-look', orbWindow('look', 'Creating your look · Fast mode (~1 min)')));
+        renderPendingLookOrb();
         applyEnabled();
         return;
       }
@@ -3849,8 +4066,7 @@
       /* An action (shoot/fash/bg) is working and no Fashion Shoot frame is ready
        * yet. The orb is truthful only for this short initial gap. */
       if (pendingAction) {
-        setShowHtml(scene('pending-' + pendingAction.kind,
-          orbWindow(pendingAction.kind, actionWaitingCopy(pendingAction.kind))));
+        renderPendingActionOrb(pendingAction.kind);
         applyEnabled();
         return;
       }
@@ -3996,6 +4212,7 @@
     function commitPreparedFiles(kind, prepared) {
       if (kind === 'items') {
         var room = MAX_ITEMS - items.length;
+        var addedCount = 0;
         prepared.slice(0, Math.max(0, room)).forEach(function (entry) {
           var file = entry.file;
           var item = {
@@ -4013,6 +4230,7 @@
             file: file
           };
           items.push(item);
+          addedCount += 1;
           ensureFilePreview(file, function (previewUrl) {
             if (items.indexOf(item) < 0) {
               revokeObjectUrlSafe(previewUrl);
@@ -4022,6 +4240,7 @@
             render();
           }, true);
         });
+        if (addedCount > 0) playUiSfx('fabric', 0, 0.65);
         persistDraftMedia();
         return;
       }
@@ -4212,16 +4431,52 @@
       notifyGateChange();
     }
 
+    function closestAny(node, selectors) {
+      if (!node || typeof node.closest !== 'function') return null;
+      for (var i = 0; i < selectors.length; i++) {
+        var hit = node.closest(selectors[i]);
+        if (hit) return hit;
+      }
+      return null;
+    }
+
+    var FABRIC_SFX_SELECTORS = [
+      '[data-remove]', '[data-preset]', '[data-demo-garment]', '[data-garment-category]'
+    ];
+    var TOUCH_SFX_SELECTORS = [
+      '[data-presets]', '[data-qa-toggle]', '[data-select]', '[data-act]',
+      '[data-choice-kind]', '[data-aspect]', '[data-step]', '[data-next]',
+      '[data-back]', '[data-view]', '[data-edit-items]', '[data-demo-person]',
+      '[data-reset-sample]', '[data-restore-sample]', '[data-make-film]',
+      '[data-lightbox-open]', '[data-garment-continue]', '[data-look-reset]',
+      '[data-shoot-approve]', '[data-open-saved-shoot]', '[data-open-saved-background]',
+      '[data-open-saved-video]', '[data-copy-delivery-url]', '[data-picker-back]',
+      '[data-format-back]', '[data-open-look-picker]', '[data-close-look-picker]',
+      '[data-live-return]', '[data-retry-action]', '[data-cancel-action]',
+      '[data-cam-start]', '[data-cam-stop]'
+    ];
+
     document.addEventListener('click', function (ev) {
       var t = ev.target, b;
-      if (t.closest('[data-live-start]')) { startServerLive(); return; }
-      if (t.closest('[data-live-close]')) { stopCamera(); camError = ''; render(); return; }
+      if (t && t.closest && t.closest('[data-rack-open]')) {
+        playUiSfx('arrival', 0);
+      }
+      if (t && t.closest && t.closest('[data-live-start]')) { playUiSfx('touch', ev); startServerLive(); return; }
+      if (t && t.closest && t.closest('[data-live-close]')) { playUiSfx('touch', ev); stopCamera(); camError = ''; render(); return; }
       if (locked()) return;
       if (t.closest('[data-presets]')) {
+        playUiSfx('touch', ev);
         presetsOpen = !presetsOpen;
         renderAsk();
         askRoot.querySelector('[data-presets]')?.focus({ preventScroll: true });
         return;
+      }
+      var fabricHit = closestAny(t, FABRIC_SFX_SELECTORS);
+      if (fabricHit) {
+        playUiSfx('fabric', ev, 0.65);
+      } else {
+        var touchHit = closestAny(t, TOUCH_SFX_SELECTORS);
+        if (touchHit && !touchHit.disabled) playUiSfx('touch', ev);
       }
       if (t.closest('[data-demo-person]')) { loadStudioSample('main', DEMO_STUDIO_MODEL); return; }
       if (t.closest('[data-demo-garment]')) { loadStudioSample('items', DEMO_STUDIO_COAT); return; }
@@ -4518,6 +4773,18 @@
       if (say) say.textContent = ACTS[activeAct() || 'shoot'][1];
     });
 
+    document.addEventListener('pointerenter', function (ev) {
+      if (!ev || ev.pointerType !== 'mouse') return;
+      var target = ev.target;
+      if (!target || typeof target.matches !== 'function') return;
+      if (!target.matches('.glass__cta, .lookthumb, .nav__btn')) return;
+      if (target.disabled || (typeof target.getAttribute === 'function' && target.getAttribute('aria-disabled') === 'true')) return;
+      var now = Date.now();
+      if (now - lastHoverSfxAt < 140) return;
+      lastHoverSfxAt = now;
+      playUiSfx('hover', ev);
+    }, true);
+
     document.addEventListener('change', function (ev) {
       if (ev.target.matches('#io-items')) prepareSelected('items', ev.target.files);
       else if (ev.target.matches('#io-main')) prepareSelected('main', ev.target.files);
@@ -4780,6 +5047,8 @@
     create: create,
     STEPS: STEPS,
     MAX_ITEMS: MAX_ITEMS,
-    LIVE_LOOK_INCOMPLETE_COPY: LIVE_LOOK_INCOMPLETE_COPY
+    LIVE_LOOK_INCOMPLETE_COPY: LIVE_LOOK_INCOMPLETE_COPY,
+    pendingLookProgress: mapRunToLookProgress,
+    normalizeRackDemoUrl: normalizeRackDemoUrl
   };
 })(window);

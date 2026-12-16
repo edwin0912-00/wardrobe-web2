@@ -58,9 +58,22 @@
     var fallbackEl = layer.querySelector ? layer.querySelector('[data-rack-fallback]') : null;
     var isOpen = false;
     var activeTier = 'tier0';
+    var activeCapsule = 'signature';
     var selectedId = null;
     var muted = false;
     var materialOverrides = Object.create(null);
+
+    function syncInitialMuteFromHost() {
+      try {
+        if (global.wardrobeAudio && typeof global.wardrobeAudio.state === 'function') {
+          var st = global.wardrobeAudio.state();
+          if (st && typeof st.muted === 'boolean') {
+            muted = st.muted;
+          }
+        }
+      } catch (ignore) {}
+    }
+    syncInitialMuteFromHost();
     var lastTriggerEl = null;
     var navSeq = 0;
     var activeNavToken = '';
@@ -191,7 +204,7 @@
 
     function postInitToFrame(syncOverride) {
       var sync = syncOverride || readRackSyncState();
-      postToFrame({
+      var payload = {
         type: 'wardrobe:rack:init',
         token: activeNavToken,
         selectedId: selectedId,
@@ -200,7 +213,11 @@
         hasUserModel: sync.hasUserModel,
         userItems: sync.userItems,
         materialOverrides: Object.assign({}, materialOverrides)
-      });
+      };
+      if (activeCapsule && activeCapsule !== 'signature') {
+        payload.capsule = activeCapsule;
+      }
+      postToFrame(payload);
     }
 
     function hydrateSavedProfileRackAsync(expectedToken) {
@@ -239,6 +256,12 @@
       if (typeof msg.muted === 'boolean') {
         muted = msg.muted;
       }
+      if (typeof msg.capsule === 'string') {
+        var cap = msg.capsule.trim().toLowerCase();
+        if (cap === 'signature' || cap === 'archive') {
+          activeCapsule = cap;
+        }
+      }
       if (typeof msg.material === 'string' && msg.material.trim() && selectedId) {
         var matKey = msg.material.trim().toLowerCase();
         if (matKey === 'wool' || matKey === 'silk' || matKey === 'cotton' || matKey === 'leather' || matKey === 'cashmere') {
@@ -271,8 +294,17 @@
 
     function open(tier) {
       var targetTier = tier === 'tier1' ? 'tier1' : 'tier0';
-      if (!isOpen && document.activeElement && document.activeElement !== document.body) {
+      var wasOpen = isOpen;
+      if (!wasOpen && document.activeElement && document.activeElement !== document.body) {
         lastTriggerEl = document.activeElement;
+      }
+      if (!wasOpen) {
+        syncInitialMuteFromHost();
+        try {
+          if (global.wardrobeAudio && global.wardrobeAudio.sfx && typeof global.wardrobeAudio.sfx.playArrival === 'function') {
+            global.wardrobeAudio.sfx.playArrival(0);
+          }
+        } catch (ignore) {}
       }
       isOpen = true;
       layer.hidden = false;
@@ -502,6 +534,7 @@
         return {
           isOpen: isOpen,
           activeTier: activeTier,
+          activeCapsule: activeCapsule,
           selectedId: selectedId,
           muted: muted,
           handshakeReady: handshakeReady,

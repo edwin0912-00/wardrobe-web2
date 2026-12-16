@@ -28,6 +28,7 @@
 
 html, body {
   width: 100%; height: 100%; overflow: hidden;
+  overscroll-behavior: none;
   background: var(--ink); color: var(--milk);
   font: 400 11px/1.45 var(--mono);
   -webkit-font-smoothing: antialiased;
@@ -126,19 +127,38 @@ html, body {
 
 /* Draggable Window Light Orb */
 .light-orb {
-  position: absolute; z-index: 6; width: 32px; height: 32px; margin: -16px 0 0 -16px;
+  position: absolute; left: 0; top: 0; z-index: 6;
+  width: 36px; height: 36px; margin: -18px 0 0 -18px;
   border-radius: 50%; cursor: grab; touch-action: none;
-  background: radial-gradient(circle at 38% 36%, rgba(255,252,244,0.96) 0%, rgba(245,238,224,0.50) 40%, rgba(245,243,237,0.06) 76%, transparent 100%);
-  border: 1px solid rgba(245,243,237,0.52);
-  box-shadow: 0 0 24px rgba(255,248,232,0.40), 0 0 6px rgba(255,255,255,0.50);
-  transition: transform 180ms cubic-bezier(0.22,1,0.36,1), box-shadow 180ms, opacity 220ms;
+  will-change: transform;
 }
-.light-orb:hover, .light-orb.active {
-  transform: scale(1.16); cursor: grabbing;
-  box-shadow: 0 0 36px rgba(255,246,225,0.68), 0 0 10px rgba(255,255,255,0.8);
+.light-orb::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(
+    circle at 40% 38%,
+    rgba(255, 253, 246, 0.96) 0%,
+    rgba(248, 241, 226, 0.54) 34%,
+    rgba(245, 238, 224, 0.16) 64%,
+    transparent 100%
+  );
+  border: 1px solid rgba(245, 243, 237, 0.44);
+  box-shadow:
+    0 0 28px rgba(255, 248, 232, 0.44),
+    0 0 10px rgba(255, 252, 244, 0.42),
+    inset 0 0 8px rgba(255, 255, 255, 0.45);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
 }
+.light-orb:hover::before, .light-orb.active::before {
+  transform: scale(1.22);
+  border-color: rgba(255, 252, 244, 0.72);
+  box-shadow:
+    0 0 44px rgba(255, 246, 225, 0.72),
+    0 0 14px rgba(255, 255, 255, 0.78),
+    inset 0 0 10px rgba(255, 255, 255, 0.65);
+}
+.light-orb:hover, .light-orb.active { cursor: grabbing; }
 .light-orb::after {
-  content: attr(data-label); position: absolute; left: 50%; top: 38px; transform: translateX(-50%);
+  content: attr(data-label); position: absolute; left: 50%; top: 40px; transform: translateX(-50%);
   white-space: nowrap; font-size: 9px; letter-spacing: 0.14em; color: var(--milk);
   background: rgba(22,23,21,0.74); border: 1px solid var(--rule); padding: 2px 6px; border-radius: 3px;
   pointer-events: none; opacity: 0.82;
@@ -422,6 +442,13 @@ input[type="range"]::-moz-range-thumb {
 
 <footer class="dock" aria-label="Garment selection">
   <div class="dock-toast" id="dockToast" role="status" aria-live="polite" hidden></div>
+  <div class="capsule-bar" id="capsuleBar" role="group" aria-label="Wardrobe capsule">
+    <div class="capsule-pills">
+      <button class="capsule-pill is-active" type="button" data-capsule="signature" aria-pressed="true">Signature</button>
+      <button class="capsule-pill" type="button" data-capsule="archive" aria-pressed="false">Archive</button>
+    </div>
+    <span class="capsule-count" id="capsuleCount">12 pieces</span>
+  </div>
   <div class="dock-row">
     <div class="dock-piece">
       <div class="dock-title" id="dockTitle">Wardrobe</div>
@@ -473,6 +500,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 const RAIL_Y = 0.2444;
 const SHELF_TOP_V = 0.2205;
+const PLINTH_FLOOR_V = 0.805;
 const RAIL_MIN = 0.408;
 const RAIL_MAX = 0.695;
 const RAIL_CTR = 0.55265;
@@ -510,6 +538,9 @@ $('mSize').textContent = `${jsKB} KB`;
 
 // All mutable state declared up-front (zero TDZ possible even when WebGL2 is null)
 let garments = [];
+let activeCapsule = 'signature';
+let hostUserItems = [];
+let hostMaterialOverrides = Object.create(null);
 let catalogSig = '';
 let texturesLoaded = 0;
 let selectedIndex = 0;
@@ -527,6 +558,10 @@ let specimenHideTimer = 0;
 
 let lightAzimuth = 25 * Math.PI / 180;
 let lightElevation = 0.25;
+let lightTargetAzimuth = lightAzimuth;
+let lightTargetElevation = lightElevation;
+let filmW = 1, filmH = 1;
+let lastLightUiDeg = null;
 const lightPos = [0.82, 0.25, 0.55];
 const ptr = { x: 0, y: 0, tx: 0, ty: 0 };
 
@@ -571,10 +606,40 @@ function emitState() {
   postToHost({
     type: 'wardrobe:rack:state',
     tier: 'tier0',
+    capsule: activeCapsule,
     selectedId: currentSelectedId(),
     material: g ? g.material : undefined,
     muted,
   });
+}
+
+function syncCapsuleUI() {
+  document.querySelectorAll('#capsuleBar .capsule-pill').forEach(btn => {
+    const active = btn.dataset.capsule === activeCapsule;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function switchCapsule(nextCapsule, { withAudio = true, shouldEmit = true, preferredSelectedId = null } = {}) {
+  const cap = String(nextCapsule || '').toLowerCase().trim() === 'archive' ? 'archive' : 'signature';
+  if (cap === activeCapsule && garments.length && !preferredSelectedId) return;
+  activeCapsule = cap;
+  syncCapsuleUI();
+  const resolved = typeof resolveRackGarments === 'function'
+    ? resolveRackGarments(hostUserItems, { capsule: activeCapsule })
+    : STUDIO_GARMENTS;
+  loadGarments(resolved, preferredSelectedId || resolved[0]?.id || null);
+  for (const g of garments) {
+    if (hostMaterialOverrides[g.id]) applyMaterialOverride(g, hostMaterialOverrides[g.id]);
+  }
+  syncAvailabilityUI();
+  if (withAudio) {
+    sfx('unlock');
+    sfx('playHangerSlide', 0.52, 0);
+    sfx('playRoomBreath', 0);
+  }
+  if (shouldEmit) emitState();
 }
 
 function applyMaterialOverride(g, matKey) {
@@ -715,7 +780,7 @@ function renderFallbackRack() {
     btn.setAttribute('aria-label', g.loadError ? `${g.title} (Unavailable)` : g.title);
     const isLifted = inspectedIndex === g.idx;
     const xPct = (isLifted ? 50 : g.x * 100).toFixed(2);
-    const dockY = g.mountType === 'shelf' ? SHELF_TOP_V : g.mountType === 'plinth' ? 0.84 : RAIL_Y;
+    const dockY = g.mountType === 'shelf' ? SHELF_TOP_V : g.mountType === 'plinth' ? PLINTH_FLOOR_V : RAIL_Y;
     const yPct = (isLifted ? Math.max(10, 50 - g.hNorm * 138 * 0.46) : dockY * 100).toFixed(2);
     const wPct = (g.wNorm * 100).toFixed(2);
     btn.style.left = `${xPct}%`;
@@ -766,20 +831,40 @@ function deactivateFallback() {
 // =========================================================================
 // 4. Lighting, Layout (Pixel-Budgeted + Portrait Rack-Centered Cover) & Actions
 // =========================================================================
-function setLight(rad, elev = lightElevation) {
-  lightAzimuth = Number.isFinite(rad) ? rad : 0;
-  lightElevation = clamp(Number.isFinite(elev) ? elev : 0.25, -0.55, 0.75);
-  const az = lightAzimuth + 0.54;
+function applyRenderedLight(azRad, elevVal, updateControls = false) {
+  const az = azRad + 0.54;
   lightPos[0] = Math.sin(az) * 0.99;
-  lightPos[1] = lightElevation;
+  lightPos[1] = elevVal;
   lightPos[2] = Math.max(0.24, Math.cos(az) * 0.72 + 0.24);
-  const deg = Math.round(lightAzimuth * 180 / Math.PI);
-  $('sLight').value = String(clamp(deg, -180, 180));
-  $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
-  orb.style.left = `${(clamp(0.5 + lightPos[0] * 0.36, 0.06, 0.94) * 100).toFixed(2)}%`;
-  orb.style.top = `${(clamp(0.42 - lightPos[1] * 0.48, 0.11, 0.78) * 100).toFixed(2)}%`;
-  orb.dataset.label = `Light ${deg >= 0 ? '+' : ''}${deg}°`;
-  if (fallbackActive) renderFallbackRack();
+  const ox = clamp(0.5 + lightPos[0] * 0.36, 0.06, 0.94) * filmW;
+  const oy = clamp(0.42 - lightPos[1] * 0.48, 0.11, 0.78) * filmH;
+  orb.style.transform = `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0)`;
+  const deg = Math.round(lightTargetAzimuth * 180 / Math.PI);
+  if (updateControls || deg !== lastLightUiDeg) {
+    lastLightUiDeg = deg;
+    $('sLight').value = String(clamp(deg, -180, 180));
+    $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
+    orb.dataset.label = `Light ${deg >= 0 ? '+' : ''}${deg}°`;
+  }
+}
+
+function setLight(rad, elev = lightTargetElevation, immediate = false) {
+  lightTargetAzimuth = Number.isFinite(rad) ? rad : 0;
+  lightTargetElevation = clamp(Number.isFinite(elev) ? elev : 0.25, -0.55, 0.75);
+  if (immediate || fallbackActive || reducedMotion) {
+    lightAzimuth = lightTargetAzimuth;
+    lightElevation = lightTargetElevation;
+    applyRenderedLight(lightAzimuth, lightElevation, true);
+    if (fallbackActive) renderFallbackRack();
+  } else {
+    const deg = Math.round(lightTargetAzimuth * 180 / Math.PI);
+    if (deg !== lastLightUiDeg) {
+      lastLightUiDeg = deg;
+      $('sLight').value = String(clamp(deg, -180, 180));
+      $('vLight').textContent = `${deg >= 0 ? '+' : ''}${deg}°`;
+      orb.dataset.label = `Light ${deg >= 0 ? '+' : ''}${deg}°`;
+    }
+  }
 }
 
 function layout() {
@@ -801,8 +886,11 @@ function layout() {
     film.style.transform = 'translate(-50%, -50%)';
   }
 
-  film.style.width = `${Math.round(w)}px`;
-  film.style.height = `${Math.round(h)}px`;
+  filmW = Math.max(1, Math.round(w));
+  filmH = Math.max(1, Math.round(h));
+  film.style.width = `${filmW}px`;
+  film.style.height = `${filmH}px`;
+  applyRenderedLight(lightAzimuth, lightElevation, false);
 
   if (gl && !fallbackActive) {
     const isCoarse = window.matchMedia?.('(pointer: coarse)').matches || false;
@@ -925,7 +1013,14 @@ function triggerSwipe() {
 // =========================================================================
 $('bSpecs').hidden = !specsOpen;
 syncSpecsUI();
-setLight(lightAzimuth, lightElevation);
+syncCapsuleUI();
+setLight(lightAzimuth, lightElevation, true);
+
+$('capsuleBar')?.addEventListener('click', ev => {
+  const btn = ev.target?.closest?.('.capsule-pill');
+  if (!btn || !btn.dataset.capsule) return;
+  switchCapsule(btn.dataset.capsule, { withAudio: true, shouldEmit: true });
+});
 
 $('sLight').addEventListener('input', e => {
   sfx('unlock');
@@ -947,6 +1042,7 @@ $('bSwitch3D').addEventListener('click', () => {
   postToHost({
     type: 'wardrobe:rack:switch',
     tier: 'tier1',
+    capsule: activeCapsule,
     selectedId: currentSelectedId(),
     material: cur ? cur.material : undefined,
     muted,
@@ -959,6 +1055,7 @@ $('matPills')?.addEventListener('click', ev => {
   if (!g) return;
   sfx('unlock');
   if (applyMaterialOverride(g, btn.dataset.mat)) {
+    hostMaterialOverrides[g.id] = g.material;
     if (!reducedMotion) { g.swingVel += 0.35; g.flutter = 0.72; }
     sfx('playFabricRustle', g.material, 0.65, panX(g.x));
     syncAvailabilityUI();
@@ -968,9 +1065,19 @@ $('matPills')?.addEventListener('click', ev => {
 for (const [id, delta] of [['prevPiece', -1], ['nextPiece', 1]]) {
   $(id).addEventListener('click', () => {
     if (!garments.length) return;
+    sfx('unlock');
     const inspecting = inspectedIndex >= 0;
     const next = (selectedIndex + garments.length + delta) % garments.length;
     selectGarment(next);
+    const g = garments[next];
+    if (g) {
+      if (!reducedMotion && g.mountType === 'hanger') {
+        g.swingVel += delta * 0.24;
+        g.flutter = Math.max(g.flutter, 0.45);
+      }
+      sfx('playHangerSlide', 0.42, panX(g.x));
+      sfx('playFabricRustle', g.material, 0.45, panX(g.x));
+    }
     if (inspecting) inspectGarment(next);
   });
 }
@@ -1004,6 +1111,7 @@ orb.addEventListener('pointermove', e => {
   const lx = clamp((st.x - 0.5) / 0.36, -1.15, 1.15);
   const ly = clamp((0.42 - st.y) / 0.48, -0.55, 0.75);
   setLight(Math.atan2(lx, Math.max(0.22, Math.sqrt(Math.max(0.05, 1 - lx * lx * 0.55)))) - 0.54, ly);
+  sfx('playOrbGlide', clamp(lx * 0.75, -0.85, 0.85));
 });
 const endOrb = () => { orbDrag = false; orb.classList.remove('active'); };
 orb.addEventListener('pointerup', endOrb);
@@ -1051,16 +1159,25 @@ window.addEventListener('message', ev => {
     if (typeof msg.muted === 'boolean') setMutedState(msg.muted, false);
     if (typeof msg.reducedMotion === 'boolean') reducedMotion = msg.reducedMotion;
     if (typeof msg.hasUserModel === 'boolean') hasUserModel = msg.hasUserModel;
+    hostUserItems = Array.isArray(msg.userItems) ? msg.userItems : [];
+    if (typeof msg.capsule === 'string') {
+      activeCapsule = msg.capsule.toLowerCase().trim() === 'archive' ? 'archive' : 'signature';
+    } else {
+      activeCapsule = 'signature';
+    }
+    syncCapsuleUI();
+    hostMaterialOverrides = Object.create(null);
+    if (msg.materialOverrides && typeof msg.materialOverrides === 'object') {
+      Object.assign(hostMaterialOverrides, msg.materialOverrides);
+    }
     const resolved = typeof resolveRackGarments === 'function'
-      ? resolveRackGarments(msg.userItems)
+      ? resolveRackGarments(hostUserItems, { capsule: activeCapsule })
       : STUDIO_GARMENTS;
     loadGarments(resolved, msg.selectedId || null);
-    if (msg.materialOverrides && typeof msg.materialOverrides === 'object') {
-      for (const g of garments) {
-        if (msg.materialOverrides[g.id]) applyMaterialOverride(g, msg.materialOverrides[g.id]);
-      }
-      syncAvailabilityUI();
+    for (const g of garments) {
+      if (hostMaterialOverrides[g.id]) applyMaterialOverride(g, hostMaterialOverrides[g.id]);
     }
+    syncAvailabilityUI();
   } else if (msg.type === 'wardrobe:rack:wear-result') {
     wearPending = false;
     syncAvailabilityUI();
@@ -1878,6 +1995,24 @@ function preprocessGarmentImage(g, img) {
 
   if (isHanger) {
     drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment);
+  } else if (g.mountType === 'plinth') {
+    // Subtle grounded contact shadow beneath footwear on the oak floor
+    ctx.save();
+    const shCx = cw * 0.5;
+    const shCy = gy + gh - 2;
+    const shRx = Math.max(24, gw * 0.46);
+    const shRy = Math.max(6, Math.min(PAD * 0.58, gh * 0.08));
+    ctx.translate(shCx, shCy);
+    ctx.scale(1, shRy / shRx);
+    const floorGrad = ctx.createRadialGradient(0, 0, shRx * 0.1, 0, 0, shRx);
+    floorGrad.addColorStop(0, 'rgba(14, 12, 10, 0.42)');
+    floorGrad.addColorStop(0.55, 'rgba(14, 12, 10, 0.22)');
+    floorGrad.addColorStop(1, 'rgba(14, 12, 10, 0)');
+    ctx.fillStyle = floorGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, shRx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
   ctx.drawImage(srcC, minX, minY, gw, gh, gx, gy, gw, gh);
 
@@ -2105,7 +2240,7 @@ const poseOf = g => {
   const t = g.inspect;
   const isHanger = g.mountType === 'hanger';
   const scale = isHanger ? (1 + t * 0.36) : (1 + t * 1.45);
-  const dockY = g.mountType === 'shelf' ? SHELF_TOP_V : g.mountType === 'plinth' ? 0.855 : RAIL_Y;
+  const dockY = g.mountType === 'shelf' ? SHELF_TOP_V : g.mountType === 'plinth' ? PLINTH_FLOOR_V : RAIL_Y;
   const iy = isHanger
     ? Math.max(0.09, 0.48 - g.hNorm * scale * 0.46)
     : (0.50 + g.hNorm * scale * 0.42);
@@ -2245,9 +2380,20 @@ canvas.addEventListener('pointercancel', endPtr);
 // =========================================================================
 // 10. Spring-Damper Physics & 120 FPS WebGL2 Render Loop
 // =========================================================================
-function stepPhysics(dt) {
+function stepPhysics(dt, tSec = 0) {
   ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 8);
   ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 8);
+
+  const lightAlpha = 1 - Math.exp(-dt * 8.5);
+  lightAzimuth += (lightTargetAzimuth - lightAzimuth) * lightAlpha;
+  lightElevation += (lightTargetElevation - lightElevation) * lightAlpha;
+  let renderAz = lightAzimuth;
+  let renderElev = lightElevation;
+  if (!orbDrag && !reducedMotion) {
+    renderAz += Math.sin(tSec * 0.55) * 0.018 + Math.cos(tSec * 0.31) * 0.009;
+    renderElev = clamp(renderElev + Math.sin(tSec * 0.42 + 1.1) * 0.012, -0.55, 0.75);
+  }
+  applyRenderedLight(renderAz, renderElev, false);
 
   const count = garments.length;
   const minSep = Math.min(0.036, (RAIL_MAX - RAIL_MIN) / Math.max(count + 1, 5));
@@ -2373,7 +2519,8 @@ function render(now) {
   if (!gl || fallbackActive || pausedForBfCache || cleanedUp) { rafId = 0; return; }
   const rawDt = (now - prevT) / 1000;
   prevT = now;
-  stepPhysics(clamp(rawDt, 0.001, 0.04));
+  const tSec = now * 0.001;
+  stepPhysics(clamp(rawDt, 0.001, 0.04), tSec);
 
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
@@ -2384,7 +2531,6 @@ function render(now) {
   const docked = garments.filter(g => g.loaded && !g.loadError && g.tex && g.idx !== inspectedIndex).sort((a, b) => a.touch - b.touch);
   const lifted = inspectedIndex >= 0 && garments[inspectedIndex]?.loaded && !garments[inspectedIndex]?.loadError && garments[inspectedIndex]?.tex ? garments[inspectedIndex] : null;
   const maxIns = garments.reduce((m, g) => Math.max(m, g.inspect), 0);
-  const tSec = now * 0.001;
 
   gl.bindVertexArray(vao);
   for (const g of docked) drawMesh(pS, uS, g, poseOf(g), true, tSec);
@@ -2494,6 +2640,7 @@ window.__RACK_DEBUG__ = {
     jsBytes,
     jsKB,
     garmentCount: garments.length,
+    capsule: activeCapsule,
     texturesLoaded,
     selectedIndex,
     selectedId: currentSelectedId(),
@@ -2525,7 +2672,8 @@ window.__RACK_DEBUG__ = {
   inspectGarment,
   triggerSwipe,
   triggerWear: emitWearCurrent,
-  setLightAzimuth: rad => setLight(Number(rad) || 0),
+  setLightAzimuth: (rad, immediate = false) => setLight(Number(rad) || 0, lightTargetElevation, immediate),
+  setCapsule: cap => switchCapsule(cap, { withAudio: false, shouldEmit: true }),
 };
 
 // Always emit ready handshake & boot catalog even if WebGL2 fails

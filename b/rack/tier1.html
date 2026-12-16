@@ -40,6 +40,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       background: var(--ink);
       color: var(--milk);
       font-family: var(--mono);
@@ -833,6 +834,14 @@
           <button type="button" class="btn-retry" id="btnRetryCutout" hidden>Retry</button>
         </div>
 
+        <div class="capsule-bar" id="capsuleBar" role="group" aria-label="Wardrobe capsule">
+          <div class="capsule-pills">
+            <button type="button" class="capsule-pill is-active" data-capsule="signature" aria-pressed="true">Signature</button>
+            <button type="button" class="capsule-pill" data-capsule="archive" aria-pressed="false">Archive</button>
+          </div>
+          <span class="capsule-count" id="capsuleCount">12 pieces</span>
+        </div>
+
         <div class="dock-row">
           <div class="garment-head">
             <div class="garment-meta">
@@ -910,6 +919,7 @@
     const gTitleEl = document.getElementById('gTitle');
     const gSubEl = document.getElementById('gSub');
     const swatchStripEl = document.getElementById('swatchStrip');
+    const capsuleBarEl = document.getElementById('capsuleBar');
     const materialButtonsEl = document.getElementById('materialButtons');
     const hintTextEl = document.getElementById('hintText');
 
@@ -931,6 +941,9 @@
 
     const foley = createWardrobeFoley();
     let garments = [];
+    let activeCapsule = 'signature';
+    let hostUserItems = [];
+    let hostMaterialOverrides = Object.create(null);
     let selectedIndex = 0;
     let hasUserModel = false;
     let reducedMotion = Boolean(
@@ -973,8 +986,18 @@
       postToParent({
         type: 'wardrobe:rack:state',
         tier: 'tier1',
+        capsule: activeCapsule,
         selectedId: currentSelectedId(),
         muted: foley.isMuted(),
+      });
+    }
+
+    function syncCapsuleUI() {
+      if (!capsuleBarEl) return;
+      capsuleBarEl.querySelectorAll('.capsule-pill').forEach((btn) => {
+        const active = btn.dataset.capsule === activeCapsule;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
 
@@ -1032,6 +1055,7 @@
       postToParent({
         type: 'wardrobe:rack:switch',
         tier: 'tier0',
+        capsule: activeCapsule,
         selectedId: preservedId,
         material: curG ? curG.materialKey : undefined,
         muted: foley.isMuted(),
@@ -1090,6 +1114,7 @@
 
     let applyInitRef = null;
     let refreshHudRef = null;
+    let switchCapsuleRef = null;
 
     function handleIncomingInit(msg) {
       if (typeof msg.muted === 'boolean') {
@@ -1127,6 +1152,13 @@
       foley.unlock();
       setSpecsVisible(specsPanel.hidden);
       foley.playSelectTick(0.15);
+    });
+    capsuleBarEl?.addEventListener('click', (ev) => {
+      const btn = ev.target?.closest?.('.capsule-pill');
+      if (!btn || !btn.dataset.capsule) return;
+      if (typeof switchCapsuleRef === 'function') {
+        switchCapsuleRef(btn.dataset.capsule, { withAudio: true, shouldEmit: true });
+      }
     });
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -1170,6 +1202,7 @@
     });
 
     syncAudioButton();
+    syncCapsuleUI();
     btnSpecs.hidden = !debugParam;
     setSpecsVisible(debugParam);
 
@@ -1249,7 +1282,7 @@
 
     // Architectural concrete lower plinth (for footwear) resting on the oak floor
     const PLINTH_WIDTH = 0.88;
-    const PLINTH_HEIGHT = 0.085;
+    const PLINTH_HEIGHT = 0.22;
     const PLINTH_DEPTH = 0.36;
     const PLINTH_Z = 0.22;
     const PLINTH_TOP_Y = FLOOR_Y + PLINTH_HEIGHT;
@@ -1482,11 +1515,12 @@
       const rawSilhouette = typeof raw?.silhouette === 'string' ? raw.silhouette.toLowerCase().trim() : '';
       const silhouette = rawSilhouette && ['dress', 'jacket', 'knit', 'overshirt', 'blazer', 'bottom', 'headwear', 'accessory', 'footwear', 'user'].includes(rawSilhouette)
         ? rawSilhouette
-        : (category === 'headwear' || category === 'accessory' || category === 'footwear'
+        : (category === 'headwear' || category === 'accessory' || category === 'footwear' || category === 'bottom'
             ? category
             : (id === 'dress' ? 'dress' : id === 'jacket' ? 'jacket' : id === 'knit' ? 'knit' : id === 'overshirt' ? 'overshirt' : id === 'blazer' ? 'blazer' : 'user'));
       const isDress = silhouette === 'dress' || id === 'dress' || materialKey === 'silk';
-      const hangerWidth = isDress ? 0.34 : silhouette === 'bottom' ? 0.32 : 0.41;
+      const isHoodie = id === 'hoodie' || /\bhoodie\b/i.test(title);
+      const hangerWidth = isHoodie ? 0.18 : isDress ? 0.34 : silhouette === 'bottom' ? 0.32 : 0.41;
       const collarDrop = isDress ? 0.072 : 0.058;
       const restYaw = mountType === 'hanger'
         ? (0.43 + ((index * 3) % 5) * 0.018)
@@ -4427,11 +4461,13 @@
         const g = garments[selectedIndex];
         if (!key || !g) return false;
         applyMaterialToGarment(g, key, true);
+        hostMaterialOverrides[g.spec.id] = g.materialKey;
         if (withAudio) foley.playFabricRustle(MATERIAL_SPECS[key].foley, 0.72, railXToPan(g.railX));
         refreshHud();
         postToParent({
           type: 'wardrobe:rack:state',
           tier: 'tier1',
+          capsule: activeCapsule,
           selectedId: currentSelectedId(),
           material: g.materialKey,
           muted: foley.isMuted(),
@@ -4473,23 +4509,60 @@
         refreshHud();
       });
 
-      applyInitRef = (msg) => {
+      function switchCapsule(nextCapsule, { withAudio = true, shouldEmit = true, preferredSelectedId = null } = {}) {
+        const cap = String(nextCapsule || '').toLowerCase().trim() === 'archive' ? 'archive' : 'signature';
+        if (cap === activeCapsule && garments.length && !preferredSelectedId) return;
+        activeCapsule = cap;
+        syncCapsuleUI();
         let resolved = STUDIO_GARMENTS;
         if (typeof resolveRackGarments === 'function') {
           try {
-            resolved = resolveRackGarments(msg.userItems);
+            resolved = resolveRackGarments(hostUserItems, { capsule: activeCapsule });
+          } catch {
+            resolved = STUDIO_GARMENTS;
+          }
+        }
+        mountGarments(resolved, preferredSelectedId || resolved[0]?.id || null);
+        for (let i = 0; i < garments.length; i++) {
+          const ov = hostMaterialOverrides[garments[i].spec.id];
+          if (ov) applyMaterialToGarment(garments[i], ov, false);
+        }
+        refreshHud();
+        if (withAudio) {
+          foley.unlock();
+          foley.playHangerSlide(0.52, 0);
+          foley.playRoomBreath(0);
+        }
+        if (shouldEmit) emitState();
+      }
+      switchCapsuleRef = switchCapsule;
+
+      applyInitRef = (msg) => {
+        hostUserItems = Array.isArray(msg.userItems) ? msg.userItems : [];
+        if (typeof msg.capsule === 'string') {
+          activeCapsule = msg.capsule.toLowerCase().trim() === 'archive' ? 'archive' : 'signature';
+        } else {
+          activeCapsule = 'signature';
+        }
+        syncCapsuleUI();
+        hostMaterialOverrides = Object.create(null);
+        if (msg.materialOverrides && typeof msg.materialOverrides === 'object') {
+          Object.assign(hostMaterialOverrides, msg.materialOverrides);
+        }
+        let resolved = STUDIO_GARMENTS;
+        if (typeof resolveRackGarments === 'function') {
+          try {
+            resolved = resolveRackGarments(hostUserItems, { capsule: activeCapsule });
           } catch {
             resolved = STUDIO_GARMENTS;
           }
         }
         mountGarments(resolved, msg.selectedId || null);
-        if (msg.materialOverrides && typeof msg.materialOverrides === 'object') {
-          for (let i = 0; i < garments.length; i++) {
-            const ov = msg.materialOverrides[garments[i].spec.id];
-            if (ov) applyMaterialToGarment(garments[i], ov, false);
-          }
-          refreshHud();
+        for (let i = 0; i < garments.length; i++) {
+          const ov = hostMaterialOverrides[garments[i].spec.id];
+          if (ov) applyMaterialToGarment(garments[i], ov, false);
         }
+        refreshHud();
       };
 
       // Mount catalog (or buffered init message if received before boot3DRack completed)
@@ -4755,6 +4828,7 @@
             drawingBufferPixels: dbSize.x * dbSize.y,
             loadedCutouts: loadedCutoutsCount,
             garmentCount: garments.length,
+            capsule: activeCapsule,
             selectedIndex,
             selectedId: currentSelectedId(),
             orbit: orbit.enabled,
@@ -4836,6 +4910,10 @@
         resetRack() {
           resetRack();
           return true;
+        },
+        setCapsule(cap) {
+          switchCapsule(cap, { withAudio: false, shouldEmit: true });
+          return activeCapsule;
         },
         triggerWear() {
           return triggerWear();

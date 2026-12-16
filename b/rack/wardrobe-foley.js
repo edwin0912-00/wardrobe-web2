@@ -209,11 +209,11 @@ export function createWardrobeFoley() {
     return muted;
   }
 
-  function canTrigger(type) {
+  function canTrigger(type, cooldownMs = COOLDOWN_MS) {
     if (disposed || muted) return false;
     if (!ctx || ctx.state !== 'running') return false;
     const nowMs = performance.now();
-    if (nowMs - (lastPlayed[type] || 0) < COOLDOWN_MS) return false;
+    if (nowMs - (lastPlayed[type] || 0) < cooldownMs) return false;
     if (activeVoices >= MAX_CONCURRENT) return false;
     lastPlayed[type] = nowMs;
     return true;
@@ -481,6 +481,84 @@ export function createWardrobeFoley() {
     trackVoice(dur, [src, bp, g, out]);
   }
 
+  function playRoomBreath(pan = 0) {
+    if (!canTrigger('breath', 220)) return;
+    const now = ctx.currentTime;
+    const dur = 0.55;
+    const out = createPanner(pan);
+
+    // Warm concrete-room low harmonic shimmer (120Hz + 180Hz)
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(jitter(120, 0.02), now);
+    osc1.frequency.exponentialRampToValueAtTime(jitter(114, 0.02), now + dur);
+
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(jitter(180, 0.02), now);
+    osc2.frequency.exponentialRampToValueAtTime(jitter(172, 0.02), now + dur);
+
+    const toneGain = ctx.createGain();
+    toneGain.gain.setValueAtTime(0.0001, now);
+    toneGain.gain.linearRampToValueAtTime(0.036, now + 0.065);
+    toneGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc1.connect(toneGain);
+    osc2.connect(toneGain);
+    toneGain.connect(out);
+
+    // Soft airy architectural tail
+    const airSrc = ctx.createBufferSource();
+    airSrc.buffer = noiseBuf;
+    const airBp = ctx.createBiquadFilter();
+    airBp.type = 'bandpass';
+    airBp.frequency.setValueAtTime(jitter(520, 0.04), now);
+    airBp.frequency.exponentialRampToValueAtTime(jitter(360, 0.04), now + dur);
+    airBp.Q.value = 0.9;
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, now);
+    airGain.gain.linearRampToValueAtTime(0.042, now + 0.09);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    airSrc.connect(airBp);
+    airBp.connect(airGain);
+    airGain.connect(out);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + dur + 0.02);
+    osc2.stop(now + dur + 0.02);
+    airSrc.start(now, Math.random() * 1.1, dur + 0.02);
+
+    trackVoice(dur, [osc1, osc2, toneGain, airSrc, airBp, airGain, out]);
+  }
+
+  function playOrbGlide(pan = 0) {
+    if (!canTrigger('orb_glide', 140)) return;
+    const now = ctx.currentTime;
+    const dur = 0.095;
+    const out = createPanner(pan);
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    const base = jitter(620, 0.03);
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.91, now + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.024, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(g);
+    g.connect(out);
+
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+    trackVoice(dur, [osc, g, out]);
+  }
+
   return {
     unlock,
     setMuted,
@@ -490,6 +568,8 @@ export function createWardrobeFoley() {
     playFabricRustle,
     playSelectTick,
     playLiftWhoosh,
+    playRoomBreath,
+    playOrbGlide,
     dispose,
   };
 }

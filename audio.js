@@ -364,6 +364,220 @@
       return muted;
     }
 
+    /* ---- spatial architectural foley -----------------------------------------
+     * Tactile room-native cues synthesised inside the existing concrete-room graph
+     * (dry -> lowShelf, wet -> convolver). Zero extra AudioContext, zero files,
+     * and strictly governed by `muted` and `ctx.state === 'running'`. */
+    var sfxNoiseBuffer = null;
+    var sfxPhase = 0;
+    var sfxLastMs = { touch: 0, fabric: 0, arrival: 0, hover: 0 };
+
+    function clampPan(p) {
+      var v = typeof p === 'number' && isFinite(p) ? p : 0;
+      return v < -1 ? -1 : v > 1 ? 1 : v;
+    }
+
+    function getNoiseBuffer() {
+      if (sfxNoiseBuffer) return sfxNoiseBuffer;
+      var rate = ctx.sampleRate;
+      var len = Math.max(1, Math.floor(rate * 1.2));
+      var buf = ctx.createBuffer(1, len, rate);
+      var data = buf.getChannelData(0);
+      var seed = 0x4d1a9c37;
+      for (var i = 0; i < len; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        data[i] = (seed / 0x3fffffff) - 1;
+      }
+      sfxNoiseBuffer = buf;
+      return buf;
+    }
+
+    function canPlaySfx(key, cooldownMs) {
+      if (muted || ctx.state !== 'running') return false;
+      var now = Date.now();
+      if (now - sfxLastMs[key] < cooldownMs) return false;
+      sfxLastMs[key] = now;
+      return true;
+    }
+
+    function routeSfxOutput(node, pan, reverbSend) {
+      var out = node;
+      if (typeof ctx.createStereoPanner === 'function') {
+        var panner = ctx.createStereoPanner();
+        panner.pan.value = clampPan(pan);
+        node.connect(panner);
+        out = panner;
+      }
+      out.connect(lowShelf);
+      if (reverbSend > 0) {
+        var wet = ctx.createGain();
+        wet.gain.value = reverbSend;
+        out.connect(wet);
+        wet.connect(convolver);
+      }
+      return out;
+    }
+
+    function nextNoiseOffset(duration) {
+      sfxPhase = (sfxPhase + 0.19) % 0.9;
+      var maxStart = Math.max(0.02, 1.15 - duration);
+      return sfxPhase % maxStart;
+    }
+
+    /* 1. Obsidian / glass micro-tap: damped 1150->680Hz sine + crisp 2.8kHz click. */
+    function playTouch(pan) {
+      if (!canPlaySfx('touch', 65)) return false;
+      var now = ctx.currentTime;
+      var bus = ctx.createGain();
+      bus.gain.value = 1;
+      routeSfxOutput(bus, pan, 0.42);
+
+      var osc = ctx.createOscillator();
+      var oscEnv = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1150, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.068);
+      oscEnv.gain.setValueAtTime(0.0001, now);
+      oscEnv.gain.linearRampToValueAtTime(0.065, now + 0.003);
+      oscEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+      osc.connect(oscEnv);
+      oscEnv.connect(bus);
+      osc.start(now);
+      osc.stop(now + 0.08);
+
+      var click = ctx.createBufferSource();
+      click.buffer = getNoiseBuffer();
+      click.loop = true;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2800, now);
+      bp.Q.value = 2.6;
+      var clickEnv = ctx.createGain();
+      clickEnv.gain.setValueAtTime(0.0001, now);
+      clickEnv.gain.linearRampToValueAtTime(0.032, now + 0.002);
+      clickEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      click.connect(bp);
+      bp.connect(clickEnv);
+      clickEnv.connect(bus);
+      click.start(now, nextNoiseOffset(0.035), 0.035);
+      return true;
+    }
+
+    /* 2. Warm stereo-panned brushed cloth rustle: bandpass-swept noise 650-2100Hz. */
+    function playFabric(pan, weight) {
+      if (!canPlaySfx('fabric', 75)) return false;
+      var w = typeof weight === 'number' && isFinite(weight) ? clamp01(weight) : 0.6;
+      if (w < 0.15) w = 0.15;
+      var dur = 0.16 + 0.08 * w;
+      var peak = 0.055 * (0.65 + 0.35 * w);
+      var now = ctx.currentTime;
+
+      var src = ctx.createBufferSource();
+      src.buffer = getNoiseBuffer();
+      src.loop = true;
+
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.35;
+      var startHz = 650 + (1 - w) * 350;
+      var apexHz = 1450 + w * 650;
+      bp.frequency.setValueAtTime(startHz, now);
+      bp.frequency.exponentialRampToValueAtTime(apexHz, now + dur * 0.42);
+      bp.frequency.exponentialRampToValueAtTime(780, now + dur);
+
+      var env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      for (var step = 1; step <= 8; step++) {
+        var u = step / 8;
+        var level = Math.max(0.0001, peak * Math.sin(Math.PI * u));
+        env.gain.linearRampToValueAtTime(level, now + dur * u);
+      }
+
+      src.connect(bp);
+      bp.connect(env);
+      routeSfxOutput(env, pan, 0.36);
+      src.start(now, nextNoiseOffset(dur + 0.02), dur + 0.02);
+      return true;
+    }
+
+    /* 3. Atmospheric sub-harmonic resonant concrete-room breath (110Hz + 165Hz fifth). */
+    function playArrival(pan) {
+      if (!canPlaySfx('arrival', 320)) return false;
+      var now = ctx.currentTime;
+      var dur = 0.72;
+      var bus = ctx.createGain();
+      bus.gain.value = 1;
+      routeSfxOutput(bus, pan, 0.68);
+
+      var dyad = [[110, 0.05], [165, 0.028]];
+      for (var i = 0; i < dyad.length; i++) {
+        var osc = ctx.createOscillator();
+        var env = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(dyad[i][0], now);
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(dyad[i][1], now + 0.16);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(env);
+        env.connect(bus);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      }
+
+      var air = ctx.createBufferSource();
+      air.buffer = getNoiseBuffer();
+      air.loop = true;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(320, now);
+      bp.frequency.exponentialRampToValueAtTime(780, now + 0.24);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.7);
+      var airEnv = ctx.createGain();
+      airEnv.gain.setValueAtTime(0.0001, now);
+      airEnv.gain.linearRampToValueAtTime(0.022, now + 0.22);
+      airEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+      air.connect(bp);
+      bp.connect(airEnv);
+      airEnv.connect(bus);
+      air.start(now, nextNoiseOffset(dur), dur);
+      return true;
+    }
+
+    /* 4. Ultra-subtle spatial presence tick (throttled >= 120ms, 2200Hz micro-ping). */
+    function playHoverTick(pan) {
+      if (!canPlaySfx('hover', 120)) return false;
+      var now = ctx.currentTime;
+      var osc = ctx.createOscillator();
+      var env = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2200, now);
+      osc.frequency.exponentialRampToValueAtTime(1960, now + 0.026);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.022, now + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      osc.connect(env);
+      routeSfxOutput(env, pan, 0.25);
+      osc.start(now);
+      osc.stop(now + 0.032);
+      return true;
+    }
+
+    var sfx = {
+      playTouch: playTouch,
+      playFabric: playFabric,
+      playArrival: playArrival,
+      playHoverTick: playHoverTick
+    };
+
+    function playSfx(name, pan, weight) {
+      if (name === 'touch') return playTouch(pan);
+      if (name === 'fabric') return playFabric(pan, weight);
+      if (name === 'arrival') return playArrival(pan);
+      if (name === 'hover' || name === 'hoverTick') return playHoverTick(pan);
+      return false;
+    }
+
     new MutationObserver(function () {
       var leg = Number(stage.getAttribute('data-leg'));
       if (isFinite(leg)) to(Math.min(els.length - 1, Math.max(0, leg)));
@@ -375,6 +589,8 @@
       setSpeed: setSpeed,
       toggleMute: function () { return setMuted(!muted); },
       setMuted: setMuted,
+      sfx: sfx,
+      playSfx: playSfx,
       state: function () {
         return {
           contextState: ctx.state,

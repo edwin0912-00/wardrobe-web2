@@ -4,6 +4,8 @@
  * On portrait phones those rectangles are too narrow for a real input flow, so ui.js
  * moves exactly one active mirror into this larger translucent plane. The inactive mirror
  * stays in the film: while the left side asks, the right side can still hold the orb. */
+html, body { overscroll-behavior-y: none; }
+
 @media (max-width: 767px) and (orientation: portrait) {
   /* The portrait textile can fill the opening. The measured room videos keep their own frame. */
   .film video[data-intro], .film canvas[data-intro-canvas], .film[data-intro-pending="1"]::before {
