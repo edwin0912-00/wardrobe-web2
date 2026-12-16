@@ -4298,7 +4298,7 @@
         current().actionResults = current().actionResults || {};
         current().actionResults.shoot = restoredShoot.result;
         current().shot = true;
-        pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'shoot';
+        mobileLookChooser = false; pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'shoot';
         render(); notifyGateChange(); return;
       }
       if ((b = t.closest('[data-open-saved-background]'))) {
@@ -4307,7 +4307,7 @@
         current().actionResults = current().actionResults || {};
         current().actionResults.background = restoredBackground.result;
         current().bg = true;
-        pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'bg';
+        mobileLookChooser = false; pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'bg';
         render(); notifyGateChange(); return;
       }
       if ((b = t.closest('[data-open-saved-video]'))) {
@@ -4316,7 +4316,7 @@
         current().actionResults = current().actionResults || {};
         current().actionResults.video = restoredVideo.result;
         current().video = true;
-        pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'video';
+        mobileLookChooser = false; pendingAction = null; actionError = null; pickerKind = null; awaitingAspect = null; view = 'video';
         render(); notifyGateChange(); return;
       }
       if ((b = t.closest('[data-copy-delivery-url]'))) {
