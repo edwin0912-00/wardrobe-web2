@@ -49,6 +49,17 @@
     transform: none;
     pointer-events: auto;
   }
+  /* Suppress the mirror attention sheet while an automated journey flight or HOW
+     reveal is in motion so passing through leg 0 never flashes it over the screen. */
+  html[data-auto="1"] .stage[data-leg="0"][data-station="1"] .mobile-attention:not([hidden]),
+  html[data-how-reveal="1"] .stage[data-leg="0"][data-station="1"] .mobile-attention:not([hidden]),
+  .stage[data-how-reveal="1"] .mobile-attention:not([hidden]),
+  .stage:has(.laptop-surface[data-how-reveal="1"]) .mobile-attention:not([hidden]) {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition: none;
+  }
 
   /* One active panel, one scroll owner. This selector deliberately outranks every
      film-bound `.glass` rule and removes the mirror coordinate variables from layout. */

@@ -478,7 +478,7 @@ const RAIL_MAX = 0.695;
 const RAIL_CTR = 0.55265;
 const SX = 12, SY = 20, PAD = 24;
 const STAGE_ASPECT = 16 / 9;
-const MAX_UPLOAD_DIM = 640;
+const MAX_UPLOAD_DIM = 1024;
 
 const MATERIAL_PRESETS = {
   wool:     { matId: 0, sheen: [0.95, 0.90, 0.84], rough: 0.78, aniso: 0.18, fold: 1.45, weave: [44, 44, 0.78, 0.065] },
@@ -1453,18 +1453,218 @@ function floodFillWhiteBg(imgData, w, h) {
     if (visited[i]) d[i * 4 + 3] = 0;
   }
 
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const idx = y * w + x;
-      if (visited[idx]) continue;
-      if (!(visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) continue;
+  // 4. Interior pure-white background pocket removal (collar/sleeves/legs/straps/arms)
+  if (isNeutralBright && bgLum >= 236 && bgSat <= 18) {
+    const isPureWhiteCore = idx => {
       const p = idx * 4;
-      const dr = d[p] - bgR, dg = d[p + 1] - bgG, db = d[p + 2] - bgB;
-      if (dr * dr + dg * dg + db * db <= softTolSq) {
-        d[p + 3] = Math.round(d[p + 3] * 0.32);
+      if (d[p + 3] <= 0) return false;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      if (r < 246 || g < 246 || b < 246) return false;
+      const hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      return (hi - lo) <= 8;
+    };
+    const checked = new Uint8Array(total);
+    const comp = new Int32Array(total);
+    let fringeA = [];
+    let fringeB = [];
+    for (let i = 0; i < total; i++) {
+      if (visited[i] || checked[i] || !isPureWhiteCore(i)) continue;
+      let cHead = 0, cTail = 0, sumLum = 0, sumLumSq = 0;
+      checked[i] = 1;
+      comp[cTail++] = i;
+      while (cHead < cTail) {
+        const cur = comp[cHead++];
+        const cp = cur * 4;
+        const lum = 0.299 * d[cp] + 0.587 * d[cp + 1] + 0.114 * d[cp + 2];
+        sumLum += lum;
+        sumLumSq += lum * lum;
+        const cx = cur % w, cy = (cur - cx) / w;
+        if (cx > 0) { const n = cur - 1; if (!visited[n] && !checked[n] && isPureWhiteCore(n)) { checked[n] = 1; comp[cTail++] = n; } }
+        if (cx + 1 < w) { const n = cur + 1; if (!visited[n] && !checked[n] && isPureWhiteCore(n)) { checked[n] = 1; comp[cTail++] = n; } }
+        if (cy > 0) { const n = cur - w; if (!visited[n] && !checked[n] && isPureWhiteCore(n)) { checked[n] = 1; comp[cTail++] = n; } }
+        if (cy + 1 < h) { const n = cur + w; if (!visited[n] && !checked[n] && isPureWhiteCore(n)) { checked[n] = 1; comp[cTail++] = n; } }
+      }
+      if (cTail < 24) continue;
+      const meanLum = sumLum / cTail;
+      const variance = Math.max(0, sumLumSq / cTail - meanLum * meanLum);
+      if (meanLum < 250 || variance >= 16) continue;
+      if ((total - (removedCount + cTail)) / total < 0.06) continue;
+      fringeA.length = 0;
+      for (let k = 0; k < cTail; k++) {
+        const hiIdx = comp[k];
+        visited[hiIdx] = 1;
+        d[hiIdx * 4 + 3] = 0;
+        removedCount++;
+        fringeA.push(hiIdx);
+      }
+      for (let step = 0; step < 2 && fringeA.length > 0; step++) {
+        fringeB.length = 0;
+        for (let fi = 0; fi < fringeA.length; fi++) {
+          const fp = fringeA[fi];
+          const fx = fp % w, fy = (fp - fx) / w;
+          if (fx > 0) { const n = fp - 1; if (!visited[n] && isBg(n)) { visited[n] = 1; d[n * 4 + 3] = 0; removedCount++; fringeB.push(n); } }
+          if (fx + 1 < w) { const n = fp + 1; if (!visited[n] && isBg(n)) { visited[n] = 1; d[n * 4 + 3] = 0; removedCount++; fringeB.push(n); } }
+          if (fy > 0) { const n = fp - w; if (!visited[n] && isBg(n)) { visited[n] = 1; d[n * 4 + 3] = 0; removedCount++; fringeB.push(n); } }
+          if (fy + 1 < h) { const n = fp + w; if (!visited[n] && isBg(n)) { visited[n] = 1; d[n * 4 + 3] = 0; removedCount++; fringeB.push(n); } }
+        }
+        const swap = fringeA; fringeA = fringeB; fringeB = swap;
       }
     }
   }
+
+  // 5. Two-pass smooth anti-aliased alpha ramp + RGB backdrop-halo defringing (using effBg)
+  const ring = new Uint8Array(total);
+  const orig = new Uint8Array(d.length);
+  orig.set(d);
+  for (let i = 0; i < total; i++) {
+    ring[i] = (visited[i] || d[i * 4 + 3] === 0) ? 0 : 3;
+  }
+  const ring1 = [];
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      if (ring[idx] === 0) continue;
+      if ((x > 0 && ring[idx - 1] === 0) || (x + 1 < w && ring[idx + 1] === 0) ||
+          (y > 0 && ring[idx - w] === 0) || (y + 1 < h && ring[idx + w] === 0)) {
+        ring[idx] = 1;
+        ring1.push(idx);
+      }
+    }
+  }
+  const ring2 = [];
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      if (ring[idx] !== 3) continue;
+      if ((x > 0 && ring[idx - 1] === 1) || (x + 1 < w && ring[idx + 1] === 1) ||
+          (y > 0 && ring[idx - w] === 1) || (y + 1 < h && ring[idx + w] === 1)) {
+        ring[idx] = 2;
+        ring2.push(idx);
+      }
+    }
+  }
+
+  const softTol = Math.sqrt(softTolSq);
+  const sampleInterior = (px, py, minRefRing) => {
+    for (let rad = 1; rad <= 2; rad++) {
+      let sfR = 0, sfG = 0, sfB = 0, scnt = 0;
+      let afR = 0, afG = 0, afB = 0, acnt = 0;
+      const yLo = py - rad < 0 ? 0 : py - rad;
+      const yHi = py + rad >= h ? h - 1 : py + rad;
+      const xLo = px - rad < 0 ? 0 : px - rad;
+      const xHi = px + rad >= w ? w - 1 : px + rad;
+      for (let ny = yLo; ny <= yHi; ny++) {
+        const nRow = ny * w;
+        for (let nx = xLo; nx <= xHi; nx++) {
+          const nIdx = nRow + nx;
+          if (ring[nIdx] < minRefRing) continue;
+          const np = nIdx * 4;
+          const nr = orig[np], ng = orig[np + 1], nb = orig[np + 2];
+          afR += nr; afG += ng; afB += nb; acnt++;
+          const dr = nr - effBgR, dg = ng - effBgG, db = nb - effBgB;
+          if (dr * dr + dg * dg + db * db >= 2304) {
+            sfR += nr; sfG += ng; sfB += nb; scnt++;
+          }
+        }
+      }
+      if (scnt > 0) return { r: sfR / scnt, g: sfG / scnt, b: sfB / scnt, count: scnt };
+      if (acnt > 0 && rad === 2) return { r: afR / acnt, g: afG / acnt, b: afB / acnt, count: acnt };
+    }
+    return { r: 0, g: 0, b: 0, count: 0 };
+  };
+
+  const refineRing = (list, minRefRing, isRing2) => {
+    for (let li = 0; li < list.length; li++) {
+      const idx = list[li];
+      const px = idx % w, py = (idx - px) / w;
+      let hasSemiR1 = true;
+      if (isRing2) {
+        hasSemiR1 = (px > 0 && ring[idx - 1] === 1 && d[(idx - 1) * 4 + 3] < 235) ||
+          (px + 1 < w && ring[idx + 1] === 1 && d[(idx + 1) * 4 + 3] < 235) ||
+          (py > 0 && ring[idx - w] === 1 && d[(idx - w) * 4 + 3] < 235) ||
+          (py + 1 < h && ring[idx + w] === 1 && d[(idx + w) * 4 + 3] < 235);
+      }
+      const p = idx * 4;
+      const cr = orig[p], cg = orig[p + 1], cb = orig[p + 2];
+      const oa = d[p + 3];
+      const cR = cr - effBgR, cG = cg - effBgG, cB = cb - effBgB;
+      const distBgSq = cR * cR + cG * cG + cB * cB;
+      const distBg = Math.sqrt(distBgSq);
+      if (isRing2 && !hasSemiR1 && distBg >= 95) continue;
+
+      const ref = sampleInterior(px, py, minRefRing);
+      let useProj = false;
+      let alphaF = 1;
+      if (ref.count > 0) {
+        const vR = ref.r - effBgR, vG = ref.g - effBgG, vB = ref.b - effBgB;
+        const vLenSq = vR * vR + vG * vG + vB * vB;
+        const vLen = Math.sqrt(vLenSq);
+        const minVLen = isRing2 ? (hasSemiR1 ? 52 : 130) : 38;
+        if (vLen >= minVLen) {
+          const proj = (cR * vR + cG * vG + cB * vB) / vLenSq;
+          const tc = clamp(proj, 0, 1);
+          const pR = cR - tc * vR, pG = cG - tc * vG, pB = cB - tc * vB;
+          const perp = Math.sqrt(pR * pR + pG * pG + pB * pB);
+          const maxPerp = isRing2 ? (hasSemiR1 ? 38 : 30) : 46;
+          if (perp <= maxPerp) {
+            useProj = true;
+            if (isRing2) {
+              const cap = hasSemiR1 ? 0.92 : 0.45;
+              if (proj < 0.08) alphaF = 0;
+              else if (proj < cap) alphaF = proj;
+              else continue;
+            } else {
+              if (proj < 0.05) alphaF = 0;
+              else if (proj > 0.97) alphaF = 1;
+              else alphaF = proj;
+            }
+          } else if (isRing2) {
+            continue;
+          } else if (distBgSq <= softTolSq) {
+            alphaF = clamp((distBg - tol * 0.35) / Math.max(24, softTol * 1.4), 0.08, 0.95);
+          }
+        } else if (isRing2) {
+          continue;
+        } else if (distBgSq <= softTolSq) {
+          alphaF = clamp((distBg - 8) / Math.max(24, softTol), 0.08, 0.95);
+        }
+      } else if (isRing2) {
+        continue;
+      } else if (distBgSq <= softTolSq) {
+        alphaF = clamp((distBg - tol * 0.35) / Math.max(24, softTol * 1.4), 0.08, 0.95);
+      }
+
+      const newA = Math.round(oa * alphaF);
+      d[p + 3] = newA;
+      if (newA > 0 && newA < 252 && alphaF < 0.99) {
+        let nr, ng, nb;
+        if (alphaF < 0.28 && useProj) {
+          nr = ref.r; ng = ref.g; nb = ref.b;
+        } else {
+          const ae = alphaF > 0.25 ? alphaF : 0.25;
+          const ur = clamp((cr - (1 - alphaF) * effBgR) / ae, 0, 255);
+          const ug = clamp((cg - (1 - alphaF) * effBgG) / ae, 0, 255);
+          const ub = clamp((cb - (1 - alphaF) * effBgB) / ae, 0, 255);
+          if (useProj) {
+            nr = ur * 0.72 + ref.r * 0.28;
+            ng = ug * 0.72 + ref.g * 0.28;
+            nb = ub * 0.72 + ref.b * 0.28;
+          } else {
+            nr = ur; ng = ug; nb = ub;
+          }
+        }
+        d[p] = Math.round(clamp(nr, 0, 255));
+        d[p + 1] = Math.round(clamp(ng, 0, 255));
+        d[p + 2] = Math.round(clamp(nb, 0, 255));
+      }
+    }
+  };
+
+  refineRing(ring1, 2, false);
+  refineRing(ring2, 3, true);
 }
 
 function drawWalnutHanger(ctx, cx, hookTipY, neckY, shoulderHalfW, shoulderDrop, isStrapGarment) {
@@ -1586,7 +1786,7 @@ function preprocessGarmentImage(g, img) {
   const rawH = img.naturalHeight || img.height || 0;
   if (rawW <= 0 || rawH <= 0) return false;
 
-  // Strictly bound BOTH width & height <= 640px before allocating offscreen canvas
+  // Strictly bound BOTH width & height <= 1024px before allocating offscreen canvas
   const scaleDown = Math.min(1, MAX_UPLOAD_DIM / rawW, MAX_UPLOAD_DIM / rawH);
   const sw = clamp(Math.round(rawW * scaleDown), 32, MAX_UPLOAD_DIM);
   const sh = clamp(Math.round(rawH * scaleDown), 32, MAX_UPLOAD_DIM);

@@ -283,7 +283,7 @@ const SAFE_BLOB_RE = /^blob:(https?:\/\/[^/\s]+)\/[A-Za-z0-9._-]+$/i;
 const WHITELISTED_STUDIO_ASSET_RE = /^\.\/assets\/studio-[a-z0-9-]+\.png(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_DEMO_REL_RE = /^\.\.\/demo\/garment-[a-z0-9-]+\.jpg(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_ABS_PREVIEW_RE =
-  /^\/(?:(?:b\/demo\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|b\/rack\/assets\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif))(?:\?[A-Za-z0-9._=&-]+)?|api\/profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+(?:\?preview=1)?)$/i;
+  /^\/(?:(?:b\/demo\/(?:sample\/)?[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif)|b\/rack\/assets\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|avif))(?:\?[A-Za-z0-9._=&-]+)?|api\/profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/garments\/\d+(?:\?preview=1)?|api\/runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+(?:\?preview=1)?)$/i;
 
 const WHITELISTED_GLB_REL_RE = /^(?:\.\/)?assets\/[A-Za-z0-9._-]+\.glb(?:\?[A-Za-z0-9._=&-]+)?$/;
 const WHITELISTED_GLB_ABS_RE =

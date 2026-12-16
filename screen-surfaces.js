@@ -472,6 +472,20 @@
       update(lastFrame);
     }
 
+    function clearResults() {
+      results = [];
+      activeResult = -1;
+      tvWake = false;
+      tvWakePending = false;
+      clearTimeout(tvWakeTimer);
+      tvWakeTimer = 0;
+      if (tv) tv.dataset.wake = '0';
+      renderTelevision();
+      update(lastFrame);
+      setHidden(tv, true);
+      return true;
+    }
+
     function mountLaptop(content) {
       if (!laptopPage || !content) return false;
       laptopPage.innerHTML = '';
@@ -570,6 +584,8 @@
     var instance = Object.freeze({
       update: update,
       addResult: addResult,
+      clearResults: clearResults,
+      resetResults: clearResults,
       wakeTelevision: wakeTelevision,
       mountLaptop: mountLaptop,
       setLaptopTerminalLock: setLaptopTerminalLock,

@@ -180,7 +180,7 @@
 <script src="../master-cutout.js"></script>
 <script src="../screen-surface-math.js"></script>
 <script src="../screen-surfaces.js"></script>
-<script src="pipeline-deck.js?v=20261213-n1"></script>
+<script src="pipeline-deck.js?v=20261216-b1"></script>
 <script src="intro-sequence.js?v=20261213-1"></script>
 <script src="../engine.js"></script>
 <script src="../client-observer.js"></script>
@@ -432,9 +432,12 @@
     var enoughData = room.readyState >= 4;
     var painted = false;
     var finished = false;
+    var paintProofRequested = false;
+    var fallbackTimer = null;
     function finish() {
       if (finished || !enoughData || !painted) return;
       finished = true;
+      if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
       iosRoomReady[index] = true;
       delete room.dataset.iosPrewarm;
       onReady();
@@ -445,6 +448,8 @@
       finish();
     }
     function requestPaintProof() {
+      if (paintProofRequested || finished) return;
+      paintProofRequested = true;
       if (typeof room.requestVideoFrameCallback !== 'function') {
         /* Older WebKit has no compositor callback. `canplaythrough` is the strongest
            native proof it exposes; preserve the prewarm until that event instead of
@@ -452,26 +457,43 @@
         markPainted();
         return;
       }
+      var alreadyPrimed = room.dataset.iosPrime === 'done';
       room.requestVideoFrameCallback(function () { markPainted(); });
+      if (alreadyPrimed && room.paused !== false) {
+        /* If loadedmetadata already primed and paused this element before loadeddata
+           registered rVFC, re-prime once so WebKit presents a decoded frame. */
+        delete room.dataset.iosPrime;
+        primeIOSFilm(room);
+      }
+      var proofStartedAt = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+      fallbackTimer = setTimeout(function () {
+        fallbackTimer = null;
+        if (finished || painted) return;
+        var elapsed = (typeof performance !== 'undefined' && performance.now ? performance.now() : 0) - proofStartedAt;
+        if (elapsed < 500) return;
+        if (room.readyState >= 2 && (room.dataset.iosPrime === 'done' || room.currentTime >= 0)) {
+          if (room.readyState >= 3) enoughData = true;
+          markPainted();
+        }
+      }, 600);
     }
     room.addEventListener('loadeddata', function () {
-      /* Muted playsinline priming is permitted before first scroll on devices that
-         allow it. If Safari declines, the real-gesture path above retries while this
-         pending callback remains registered. */
-      primeIOSFilm(room);
+      /* Register rVFC before priming so a brief play-pause frame immediately resolves it. */
       requestPaintProof();
+      primeIOSFilm(room);
     }, { once: true });
     room.addEventListener('canplaythrough', function () {
       enoughData = true;
       finish();
     }, { once: true });
     room.addEventListener('error', function () {
+      if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
       delete room.dataset.iosPrewarm;
       onReady();
     }, { once: true });
     if (room.readyState >= 2) {
-      primeIOSFilm(room);
       requestPaintProof();
+      primeIOSFilm(room);
     }
     if (room.readyState >= 4) finish();
   }
@@ -494,9 +516,13 @@
     if (!IOS_MEDIA) return false;
     var room = document.querySelector('video[data-leg="' + index + '"]');
     if (!room || room.src) return false;
-    /* Do not create a second native prewarm.  The current certificate will release
-       the queue, and the requested room becomes the next one it mounts. */
+    /* Keep leg 0's initial certificate uncontested. Once leg 0 is certified, mount the
+       explicitly requested terminal room directly instead of waiting behind seg2/seg3. */
     iosPriorityNativeLeg = index;
+    if (iosRoomReady[0] === true) {
+      iosPriorityNativeLeg = null;
+      return mountIOSRoom(index);
+    }
     return true;
   }
 
@@ -885,6 +911,7 @@
        appear as an untracked white rectangle. The adapter owns the terminal reversible
        handoff, while the engine continues to own the cinematic camera before and after it. */
     var terminalCameraSettle = null;
+    var pipelineDeckMounted = null;
     function ensurePipelineDeck() {
       if (pipelineDeck || !window.WardrobePipelineDeck || !screenSurfaces) return pipelineDeck;
       pipelineDeck = WardrobePipelineDeck.create({
@@ -901,6 +928,11 @@
           if (Math.abs(Number(frame.videoTime) - terminalSeconds) <= 0.02) {
             return Promise.resolve('arrived');
           }
+          if (howTravelPending) {
+            /* howBtn already owns the active advanceToVideoTime(3, 14.145) flight;
+               wait on it rather than superseding and cancelling it. */
+            return howTravelPromise ? howTravelPromise : Promise.resolve('arrived');
+          }
           if (terminalCameraSettle) return terminalCameraSettle;
           terminalCameraSettle = Promise.resolve(
             window.journey.advanceToVideoTime(3, terminalSeconds, { ease: 0.24 })
@@ -913,15 +945,24 @@
           return terminalCameraSettle;
         }
       });
-      pipelineDeck.ready.then(function () {
+      pipelineDeckMounted = pipelineDeck.ready.then(function () {
         if (screenSurfaces.mountLaptop(pipelineDeck.host)) {
           pipelineDeck.host.setAttribute('data-mounted', '1');
         }
+        return true;
       }).catch(function () {
         /* The adapter already renders a bounded error state in its own shadow tree. The
            measured laptop stays hidden because no unverified document is mounted. */
+        return false;
       });
       return pipelineDeck;
+    }
+
+    /* Warm up the HOW deck during idle time after intro loads so HOW clicks resolve fast. */
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(function () { ensurePipelineDeck(); }, { timeout: 2500 });
+    } else {
+      setTimeout(function () { ensurePipelineDeck(); }, 1200);
     }
 
     window.ui = WardrobeUI.create({
@@ -956,6 +997,11 @@
        * action row and chosen a widescreen result, so it does not reopen that problem. */
       onWideResult: function () {
         if (screenSurfaces) screenSurfaces.wakeTelevision();
+      },
+      onClearSample: function () {
+        if (screenSurfaces && typeof screenSurfaces.clearResults === 'function') {
+          screenSurfaces.clearResults();
+        }
       }
     });
 
@@ -969,6 +1015,10 @@
       looksBtn.addEventListener('click', function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
+        if (pipelineDeck && typeof pipelineDeck.exitScreenScroll === 'function') {
+          pipelineDeck.exitScreenScroll();
+        }
+        clearHowReveal(document.querySelector('[data-laptop-surface]'));
         if (window.ui && typeof window.ui.openLookLibrary === 'function') {
           window.ui.openLookLibrary();
         }
@@ -992,6 +1042,7 @@
     var HOW_TARGET_LEG = 3;
     var HOW_TARGET_SECONDS = 14.145;
     var howTravelPending = false;
+    var howTravelPromise = null;
 
     function howTargetRoomReady() {
       var room = document.querySelector('video[data-leg="' + HOW_TARGET_LEG + '"]');
@@ -1016,6 +1067,7 @@
     }
 
     function clearHowReveal(laptop) {
+      document.documentElement.removeAttribute('data-how-reveal');
       if (!laptop) return;
       laptop.removeAttribute('data-how-reveal');
       laptop.removeAttribute('data-how-visible');
@@ -1027,9 +1079,40 @@
       if (outcome !== 'arrived') { clearHowReveal(laptop); return outcome; }
       var state = window.journey && typeof window.journey.state === 'function'
         ? window.journey.state() : null;
-      if (state && (state.leg !== HOW_TARGET_LEG || Number(state.videoTime) < HOW_TARGET_SECONDS - 0.10)) {
+      if (state && (state.leg !== HOW_TARGET_LEG || Number(state.videoTime) < HOW_TARGET_SECONDS - 0.25)) {
         clearHowReveal(laptop);
         return 'not-at-laptop';
+      }
+      if (filmEl && filmEl.getAttribute('data-intro-pending')) {
+        filmEl.removeAttribute('data-intro-pending');
+      }
+      var settledFrame = {
+        leg: HOW_TARGET_LEG,
+        videoTime: HOW_TARGET_SECONDS,
+        speed: 0,
+        direction: 0,
+        progress: state ? state.current : 1,
+        local: state ? state.local : 1,
+        eased: state ? state.eased : 1,
+        duration: state ? state.videoDuration : null,
+        stationId: state ? state.stationId : null,
+        atStation: !!(state && state.station)
+      };
+      if (screenSurfaces) {
+        if (typeof screenSurfaces.setLaptopTerminalLock === 'function') {
+          screenSurfaces.setLaptopTerminalLock(true);
+        }
+        if (typeof screenSurfaces.update === 'function') {
+          screenSurfaces.update(settledFrame);
+        }
+      }
+      if (pipelineDeck) {
+        if (typeof pipelineDeck.requestScreenScroll === 'function') {
+          pipelineDeck.requestScreenScroll();
+        }
+        if (typeof pipelineDeck.onCameraFrame === 'function') {
+          pipelineDeck.onCameraFrame(settledFrame);
+        }
       }
       if (laptop) laptop.setAttribute('data-how-visible', '1');
       return outcome;
@@ -1041,14 +1124,43 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (howTravelPending) return;
-        howTravelPending = true;
-        howBtn.disabled = true;
-        ensurePipelineDeck();
         var laptop = document.querySelector('[data-laptop-surface]');
-        /* A direct HOW request is a real navigation intent: on iPhone make its
-           terminal clip the next single native prewarm instead of silently waiting
-           behind all intervening rooms. */
+        var currentState = window.journey && typeof window.journey.state === 'function'
+          ? window.journey.state() : null;
+        var alreadyAtLaptop = !!(
+          currentState &&
+          currentState.leg === HOW_TARGET_LEG &&
+          Math.abs(Number(currentState.videoTime) - HOW_TARGET_SECONDS) <= 0.12 &&
+          laptop &&
+          (laptop.getAttribute('data-how-visible') === '1' ||
+            (pipelineDeck && typeof pipelineDeck.state === 'function' && pipelineDeck.state().mode === 'screen'))
+        );
+        if (alreadyAtLaptop) {
+          ensurePipelineDeck();
+          laptop.setAttribute('data-how-reveal', '1');
+          laptop.setAttribute('data-how-visible', '1');
+          if (screenSurfaces && typeof screenSurfaces.setLaptopTerminalLock === 'function') {
+            screenSurfaces.setLaptopTerminalLock(true);
+          }
+          if (pipelineDeck && typeof pipelineDeck.requestScreenScroll === 'function') {
+            pipelineDeck.requestScreenScroll();
+          }
+          return;
+        }
+        howTravelPending = true;
+        howTravelPromise = null;
+        howBtn.disabled = true;
+        document.documentElement.setAttribute('data-how-reveal', '1');
+        var deck = ensurePipelineDeck();
+        var deckReadyPromise = pipelineDeckMounted ||
+          (deck && deck.ready && typeof deck.ready.then === 'function'
+            ? deck.ready.then(function () { return true; }, function () { return false; })
+            : null);
+        /* A direct HOW request is a real navigation intent: on iPhone prioritize or
+           immediately mount its terminal clip once leg 0 is certified. */
         prioritizeIOSRoom(HOW_TARGET_LEG);
+        var targetRoom = document.querySelector('video[data-leg="' + HOW_TARGET_LEG + '"]');
+        if (IOS_MEDIA && targetRoom && targetRoom.src) primeIOSFilm(targetRoom);
         waitForHowTargetRoom().then(function (ready) {
           if (!ready) { clearHowReveal(laptop); return 'target-room-unavailable'; }
           if (laptop) {
@@ -1062,20 +1174,32 @@
             pipelineDeck.requestScreenScroll();
           }
           if (window.journey && typeof window.journey.advanceToVideoTime === 'function') {
-            return window.journey.advanceToVideoTime(HOW_TARGET_LEG, HOW_TARGET_SECONDS);
+            howTravelPromise = Promise.resolve(
+              window.journey.advanceToVideoTime(HOW_TARGET_LEG, HOW_TARGET_SECONDS)
+            );
+          } else if (window.journey && typeof window.journey.advanceTo === 'function') {
+            howTravelPromise = Promise.resolve(
+              window.journey.advanceTo(HOW_TARGET_LEG)
+            );
+          } else {
+            clearHowReveal(laptop);
+            return 'journey-unavailable';
           }
-          if (window.journey && typeof window.journey.advanceTo === 'function') {
-            return window.journey.advanceTo(HOW_TARGET_LEG);
+          if (deckReadyPromise) {
+            return Promise.all([howTravelPromise, deckReadyPromise]).then(function (pair) {
+              return pair[0];
+            });
           }
-          clearHowReveal(laptop);
-          return 'journey-unavailable';
+          return howTravelPromise;
         }).then(function (outcome) {
           revealHowAtArrival(laptop, outcome);
         }, function () {
           clearHowReveal(laptop);
         }).then(function () {
+          howTravelPromise = null;
           howTravelPending = false;
           howBtn.disabled = false;
+          document.documentElement.removeAttribute('data-how-reveal');
         });
       });
     }

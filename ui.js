@@ -513,6 +513,314 @@
     var DEMO_STUDIO_MODEL = { url: '/b/demo/studio-model.jpg?v=20261211', name: 'studio-model.jpg' };
     var DEMO_STUDIO_COAT = { url: '/b/demo/garment-blazer.jpg?v=20261211', name: 'taupe-wool-overcoat.jpg' };
 
+    var SAMPLE_DISMISSED_KEY = 'wardrobe:sample-dismissed:v1';
+    var SAMPLE_LOOK_URL = '/b/demo/sample/sample-look.png';
+    var hadRealLookInSession = false;
+
+    function hasStorage() {
+      try {
+        return typeof global.localStorage !== 'undefined' && global.localStorage !== null &&
+          typeof global.localStorage.getItem === 'function' &&
+          typeof global.localStorage.setItem === 'function';
+      } catch (ignore) {
+        return false;
+      }
+    }
+
+    function getSampleDismissed() {
+      if (!hasStorage()) return false;
+      try {
+        return global.localStorage.getItem(SAMPLE_DISMISSED_KEY) === '1';
+      } catch (ignore) {
+        return false;
+      }
+    }
+
+    function setSampleDismissed(dismissed) {
+      if (!hasStorage()) return;
+      try {
+        if (dismissed) {
+          global.localStorage.setItem(SAMPLE_DISMISSED_KEY, '1');
+        } else if (typeof global.localStorage.removeItem === 'function') {
+          global.localStorage.removeItem(SAMPLE_DISMISSED_KEY);
+        } else {
+          global.localStorage.setItem(SAMPLE_DISMISSED_KEY, '0');
+        }
+      } catch (ignore) {}
+    }
+
+    function profileLooks(profile) {
+      if (!profile || typeof profile !== 'object') return [];
+      var records = Array.isArray(profile.looks) ? profile.looks.slice() : [];
+      if (!records.length && Array.isArray(profile.avatars)) {
+        records = profile.avatars.reduce(function (all, avatar) {
+          return all.concat((avatar && Array.isArray(avatar.looks) ? avatar.looks : []).map(function (look) {
+            return Object.assign({}, look, { avatar_id: look.avatar_id || avatar.avatar_id || avatar.id });
+          }));
+        }, []);
+      }
+      return records;
+    }
+
+    function syncRackIfMounted(detail) {
+      if (global.wardrobeRack && typeof global.wardrobeRack.syncFromUI === 'function') {
+        try {
+          global.wardrobeRack.syncFromUI(detail || {});
+        } catch (ignore) {}
+      }
+    }
+
+    function buildSampleLook() {
+      var sampleGarments = [
+        {
+          id: 'sample-hoodie',
+          title: 'Forest Graphic Hoodie',
+          subtitle: 'Sample look · heavyweight cotton fleece',
+          category: 'top',
+          material: 'cotton',
+          previewUrl: '/b/demo/sample/sample-hoodie.png',
+          sourceUrl: '/b/demo/sample/sample-hoodie.jpg',
+          sourceKind: 'saved-profile',
+          fromStudioRack: false,
+          needsMatting: false
+        },
+        {
+          id: 'sample-cap',
+          title: 'Forest Emblem Cap',
+          subtitle: 'Sample look · structured cotton twill',
+          category: 'headwear',
+          material: 'cotton',
+          previewUrl: '/b/demo/sample/sample-cap.png',
+          sourceUrl: '/b/demo/sample/sample-cap.jpg',
+          sourceKind: 'saved-profile',
+          fromStudioRack: false,
+          needsMatting: false
+        },
+        {
+          id: 'sample-sneaker',
+          title: 'Mint Suede Sneakers',
+          subtitle: 'Sample look · brushed suede & wool knit',
+          category: 'footwear',
+          material: 'leather',
+          previewUrl: '/b/demo/sample/sample-sneaker.png',
+          sourceUrl: '/b/demo/sample/sample-sneaker.jpg',
+          sourceKind: 'saved-profile',
+          fromStudioRack: false,
+          needsMatting: false
+        }
+      ];
+      var sampleItems = sampleGarments.map(function (g) {
+        return {
+          id: g.id,
+          title: g.title,
+          name: g.title,
+          category: g.category,
+          material: g.material,
+          url: g.previewUrl,
+          previewUrl: g.previewUrl,
+          sourceUrl: g.sourceUrl,
+          fromStudioRack: false,
+          needsMatting: false
+        };
+      });
+      var sampleSceneResult = {
+        kind: 'background',
+        aspect: '9:16',
+        mediaUrl: '/b/demo/sample/sample-scene.jpg',
+        previewUrl: '/b/demo/sample/sample-scene.jpg',
+        downloadUrl: '/b/demo/sample/sample-scene.jpg',
+        urls: ['/b/demo/sample/sample-scene.jpg'],
+        previewUrls: ['/b/demo/sample/sample-scene.jpg'],
+        label: 'Glass Corridor'
+      };
+      var sampleShootFrames = [
+        {
+          index: 1,
+          slot: 'environmental_hero',
+          status: 'APPROVED',
+          label: 'Environmental Hero',
+          imageUrl: '/b/demo/sample/sample-shoot-1.jpg',
+          previewUrl: '/b/demo/sample/sample-shoot-1.jpg',
+          downloadUrl: '/b/demo/sample/sample-shoot-1.jpg'
+        },
+        {
+          index: 2,
+          slot: 'sculptural_three_quarter',
+          status: 'APPROVED',
+          label: 'Sculptural Three-Quarter',
+          imageUrl: '/b/demo/sample/sample-shoot-2.jpg',
+          previewUrl: '/b/demo/sample/sample-shoot-2.jpg',
+          downloadUrl: '/b/demo/sample/sample-shoot-2.jpg'
+        },
+        {
+          index: 3,
+          slot: 'interference_frame',
+          status: 'APPROVED',
+          label: 'Interference Frame',
+          imageUrl: '/b/demo/sample/sample-shoot-3.jpg',
+          previewUrl: '/b/demo/sample/sample-shoot-3.jpg',
+          downloadUrl: '/b/demo/sample/sample-shoot-3.jpg'
+        },
+        {
+          index: 4,
+          slot: 'material_or_accessory_detail',
+          status: 'APPROVED',
+          label: 'Material & Detail',
+          imageUrl: '/b/demo/sample/sample-shoot-4.jpg',
+          previewUrl: '/b/demo/sample/sample-shoot-4.jpg',
+          downloadUrl: '/b/demo/sample/sample-shoot-4.jpg'
+        },
+        {
+          index: 5,
+          slot: 'wide_campaign_coda',
+          status: 'APPROVED',
+          label: 'Wide Campaign Coda',
+          imageUrl: '/b/demo/sample/sample-shoot-5.jpg',
+          previewUrl: '/b/demo/sample/sample-shoot-5.jpg',
+          downloadUrl: '/b/demo/sample/sample-shoot-5.jpg'
+        }
+      ];
+      var sampleShootResult = {
+        kind: 'shoot',
+        aspect: '9:16',
+        shootId: '',
+        readyCount: 5,
+        expectedCount: 5,
+        frames: sampleShootFrames,
+        mediaUrl: sampleShootFrames[0].imageUrl,
+        previewUrl: sampleShootFrames[0].previewUrl,
+        urls: sampleShootFrames.map(function (f) { return f.imageUrl; }),
+        previewUrls: sampleShootFrames.map(function (f) { return f.previewUrl; }),
+        label: 'Organic Contrast'
+      };
+      var sampleVideoResult = {
+        kind: 'video',
+        aspect: '9:16',
+        mediaUrl: '/b/demo/sample/sample-film.mp4',
+        downloadUrl: '/b/demo/sample/sample-film.mp4',
+        posterUrl: '/b/demo/sample/sample-film-poster.jpg',
+        urls: ['/b/demo/sample/sample-film.mp4'],
+        label: 'Fashion Film'
+      };
+      return {
+        id: 'sample-look-1',
+        lookId: null,
+        runId: null,
+        isSample: true,
+        saved: false,
+        name: 'Studio Sample Look',
+        resultUrl: SAMPLE_LOOK_URL,
+        result: SAMPLE_LOOK_URL,
+        masterSourceUrl: SAMPLE_LOOK_URL,
+        resultPreviewUrl: null,
+        cutoutNativeUrl: SAMPLE_LOOK_URL,
+        cutoutPreviewUrl: SAMPLE_LOOK_URL,
+        cutoutNativeHasAlpha: true,
+        items: sampleItems,
+        garments: sampleGarments,
+        bg: null,
+        shootStyle: null,
+        videoStyle: null,
+        shot: false,
+        video: false,
+        actionResults: {},
+        savedDeliveries: {
+          scenes: [{
+            preset: { preset_id: 'sample-glass-corridor', ui_name_en: 'Glass Corridor' },
+            result: sampleSceneResult
+          }],
+          shoots: [{
+            mode: { mode_id: 'editorial.edwin_novak.organic_contrast', ui_name_en: 'Organic Contrast' },
+            result: sampleShootResult
+          }],
+          videos: [{
+            style: { style_id: 'sample-fashion-film', ui_name_en: 'Fashion Film' },
+            result: sampleVideoResult
+          }],
+          restoreErrors: []
+        }
+      };
+    }
+
+    function stripSampleLooks() {
+      var hadSample = looks.some(function (l) { return !!(l && l.isSample); });
+      if (!hadSample) return false;
+      var wasSelectedSample = !!(current() && current().isSample);
+      looks = looks.filter(function (l) { return !(l && l.isSample); });
+      delete publishedLookPresentationKeys[SAMPLE_LOOK_URL + '\n' + SAMPLE_LOOK_URL];
+      if (wasSelectedSample) {
+        selected = looks.length ? 0 : -1;
+      } else if (selected >= looks.length) {
+        selected = looks.length ? looks.length - 1 : -1;
+      }
+      return true;
+    }
+
+    function canAutoSeedSample() {
+      return !!(
+        bridgeState &&
+        bridgeState.availability === 'ready' &&
+        bridgeState.profile && typeof bridgeState.profile === 'object' &&
+        profileLooks(bridgeState.profile).length === 0 &&
+        !hadRealLookInSession &&
+        !bridgeState.run &&
+        !pending &&
+        !looks.length &&
+        !hasLocalDraftMedia() &&
+        hasStorage() &&
+        !getSampleDismissed()
+      );
+    }
+
+    function seedSampleLook() {
+      if (looks.some(function (l) { return !!(l && l.isSample); })) return false;
+      var sample = buildSampleLook();
+      looks = [sample];
+      selected = 0;
+      step = 2;
+      view = 'look';
+      pickerKind = null;
+      awaitingAspect = null;
+      pendingAction = null;
+      actionError = null;
+      lookReview = null;
+      mobileLookChooser = false;
+      publishLookPresentation(sample);
+      syncRackIfMounted({ sampleSeeded: true });
+      return true;
+    }
+
+    function resetSampleLook() {
+      stopCamera();
+      camError = '';
+      setSampleDismissed(true);
+      stripSampleLooks();
+      step = 0;
+      selected = looks.length ? 0 : -1;
+      view = 'look';
+      pickerKind = null;
+      awaitingAspect = null;
+      pendingAction = null;
+      actionError = null;
+      lookReview = null;
+      mobileLookChooser = false;
+      if (typeof opts.onClearSample === 'function') {
+        try { opts.onClearSample(); } catch (ignore) {}
+      }
+      syncRackIfMounted({ sampleReset: true });
+      render();
+      notifyGateChange();
+    }
+
+    function restoreSampleLook() {
+      stopCamera();
+      camError = '';
+      setSampleDismissed(false);
+      seedSampleLook();
+      render();
+      notifyGateChange();
+    }
+
     function fetchAsFile(url, filename, signal) {
       var fetchInit = signal ? { signal: signal } : undefined;
       return fetch(url, fetchInit).then(function (res) {
@@ -682,6 +990,9 @@
       if (/^\/api\/(?:profile\/looks\/[A-Za-z0-9._-]+\/garments\/\d+|runs\/[A-Za-z0-9._-]+\/garments\/\d+|runs\/[A-Za-z0-9._-]+\/visual-assets\/[A-Za-z0-9._-]+)(?:\?preview=1)?$/i.test(trimmed)) {
         return trimmed;
       }
+      if (/^\/b\/demo\/sample\/[A-Za-z0-9._-]+\.(?:png|jpe?g)(?:\?[A-Za-z0-9._=&-]+)?$/i.test(trimmed)) {
+        return trimmed;
+      }
       return null;
     }
 
@@ -842,9 +1153,18 @@
           var natW = img.naturalWidth || bundle.meta.width || 1024;
           var natH = img.naturalHeight || bundle.meta.height || 1024;
           var cells = planLiveRefCells(ordered.length, natW, natH);
+          function isBodyCropEntry(entry) {
+            if (!entry || typeof entry !== 'object') return false;
+            if (entry.is_body_crop === true) return true;
+            var refSetId = typeof entry.reference_set_id === 'string' ? entry.reference_set_id.trim() : '';
+            if (/^first-appearance/i.test(refSetId)) return true;
+            var role = typeof entry.role === 'string' ? entry.role.trim() : '';
+            if (/first[_-]appearance/i.test(role)) return true;
+            return false;
+          }
           var slicePromises = ordered.map(function (entry, idx) {
             var cell = cells[idx];
-            if (!cell) return Promise.resolve(null);
+            if (!cell || isBodyCropEntry(entry)) return Promise.resolve(null);
             var c = document.createElement('canvas');
             c.width = cell.width;
             c.height = cell.height;
@@ -912,6 +1232,7 @@
               id: lg.id || ('saved-' + (look.lookId || look.id || li) + '-' + gi),
               lookId: look.lookId || look.id || null,
               title: lg.title || formatSavedCategoryTitle(lg.category, gi),
+              subtitle: lg.subtitle || null,
               category: lg.category || null,
               observed: lg.observed || null,
               material: lg.material || null,
@@ -1172,7 +1493,8 @@
           }
           render();
 
-          var savedFileName = (matchedSaved.id || 'saved-piece').replace(/[^A-Za-z0-9._-]+/g, '-') + '.png';
+          var savedExt = /\.jpe?g(?:\?|$)/i.test(savedFetchUrl) ? '.jpg' : '.png';
+          var savedFileName = (matchedSaved.id || 'saved-piece').replace(/[^A-Za-z0-9._-]+/g, '-') + savedExt;
           var stageSavedModel = hasMain()
             ? Promise.resolve(null)
             : fetchAsFile(DEMO_STUDIO_MODEL.url, DEMO_STUDIO_MODEL.name, signal);
@@ -1785,8 +2107,21 @@
         return store ? store.loadDraftMedia() : null;
       }).then(function (draft) {
         /* A live run/result is already authoritative.  Never let an old local
-         * form draft replace an in-flight server job or a saved look. */
-        if (!draft || pending || looks.length || hasMain() || items.length) return;
+         * form draft replace an in-flight server job or a saved look, while
+         * retiring a replaceable sample look whenever real local draft files exist. */
+        var hasDraftFiles = !!(draft && (draft.main || draft.face || (Array.isArray(draft.items) && draft.items.length)));
+        var hasOnlySample = looks.length > 0 && looks.every(function (l) { return !!(l && l.isSample); });
+        var hasRealLooks = looks.length > 0 && !hasOnlySample;
+        if (!hasDraftFiles || pending || hasRealLooks || hasMain() || items.length) return;
+        if (hasOnlySample) {
+          stripSampleLooks();
+          step = 0;
+          selected = -1;
+          view = 'look';
+          pickerKind = null;
+          awaitingAspect = null;
+          syncRackIfMounted({ sampleReset: true });
+        }
         if (draft.main) {
           person.main = {
             name: draft.main.name,
@@ -1879,15 +2214,12 @@
       }
       if (nextProfileId) activeProfileId = nextProfileId;
 
-      var records = Array.isArray(profile && profile.looks) ? profile.looks.slice() : [];
-      if (!records.length && profile && Array.isArray(profile.avatars)) {
-        records = profile.avatars.reduce(function (all, avatar) {
-          return all.concat((avatar.looks || []).map(function (look) {
-            return Object.assign({}, look, { avatar_id: look.avatar_id || avatar.avatar_id || avatar.id });
-          }));
-        }, []);
-      }
+      var records = profileLooks(profile);
       var ids = records.map(function (look) { return String(look.look_id || look.id || ''); }).filter(Boolean);
+      if (records.length) {
+        hadRealLookInSession = true;
+        stripSampleLooks();
+      }
       var hasAuthoritativeList = hasExplicitProfile && (Array.isArray(profile.looks) || Array.isArray(profile.avatars));
       var prunedAny = false;
       if (hasAuthoritativeList) {
@@ -2172,6 +2504,8 @@
         var resultReady = bridgeState.result && bridgeState.run &&
           (bridgeState.phase === 'completed' || bridgeState.result.reviewRequired === true);
         if (resultReady) {
+          hadRealLookInSession = true;
+          stripSampleLooks();
           var runId = bridgeState.run.run_id;
           var at = looks.findIndex(function (look) { return look.runId === runId; });
           var isNewLook = at < 0;
@@ -2283,6 +2617,10 @@
         }
       }
 
+      if (canAutoSeedSample()) {
+        seedSampleLook();
+      }
+
       if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
         liveStart.hidden = !canStartServerLive();
       }
@@ -2297,6 +2635,10 @@
       updateBuildNumber();
       bridgeUnsubscribe = bridge && typeof bridge.subscribe === 'function'
         ? bridge.subscribe(receiveBridge) : null;
+      if (canAutoSeedSample()) {
+        seedSampleLook();
+      }
+
       if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
         liveStart.hidden = !canStartServerLive();
       }
@@ -2331,6 +2673,7 @@
     }
 
     function askPerson() {
+      var showRestoreSample = !looks.length && !hasMain() && getSampleDismissed();
       /* No pose dictated. The full-body mandate was the earlier assumption — the owner
        * rejected it outright — so this slot now asks for a photo, not a stance. `full` stays
        * the internal name only because hasMain()/gates elsewhere key on it; nothing here
@@ -2345,7 +2688,11 @@
           : '<div class="demo-row">' +
           '<button class="secondary demo-cta" type="button" data-demo-person>' +
             (hasMain() ? 'Use studio photo' : 'Try with studio photo') +
-          '</button></div>');
+          '</button>' +
+          (showRestoreSample
+            ? '<button class="secondary demo-cta" type="button" data-restore-sample>Explore sample look</button>'
+            : '') +
+          '</div>');
     }
 
     function askItems() {
@@ -2395,6 +2742,7 @@
 
     function lookLede(l) {
       if (!l) return '';
+      if (l.isSample) return 'Sample look · explore freely or reset to try your own';
       if (l.saved && (!l.items || !l.items.length)) return 'Saved look from your profile.';
       var count = Array.isArray(l.items) ? l.items.length : 0;
       var parts = [numWord(count) + ' ' + plural(count, 'piece', 'pieces', 'pieces')];
@@ -2512,7 +2860,7 @@
         '</article>';
       }).join('');
       var notes = [];
-      if (videos.length) notes.push('Video links are private and work only in this profile.');
+      if (videos.length && !(look && look.isSample)) notes.push('Video links are private and work only in this profile.');
       if (restoreErrors.length) notes.push('Some materials are still restoring. Already loaded items remain visible.');
       return '<section class="saved-materials" aria-label="Saved look materials">' +
         '<div class="saved-materials__head">Saved materials</div>' +
@@ -2718,14 +3066,21 @@
         applyEnabled();
         return;
       }
+      var isSampleLook = !!(l && l.isSample);
       setAskHtml(scene('looks',
-        '<div class="glass__h">Look ' + (selected + 1) + '</div>' +
-        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>Selected</div>' +
+        '<div class="glass__h">' + (isSampleLook ? 'Studio Sample Look' : ('Look ' + (selected + 1))) + '</div>' +
+        '<div class="look-status" role="status"><span class="look-status__dot" aria-hidden="true"></span>' +
+          (isSampleLook ? 'Sample look' : 'Selected') + '</div>' +
         '<p class="glass__lede">' + esc(lookLede(l)) + '</p>' +
-        '<div class="looklabel">Your looks</div>' +
+        '<div class="looklabel">' + (isSampleLook ? 'Sample look' : 'Your looks') + '</div>' +
         '<div class="lookthumbs">' + askLookThumbs() + '</div>' +
+        (isSampleLook
+          ? '<button class="secondary" type="button" data-reset-sample>Try your own photo</button>'
+          : '') +
         savedMaterialsLibrary(l) +
-        '<button class="secondary" type="button" data-edit-items>Change pieces</button>' +
+        (isSampleLook
+          ? ''
+          : '<button class="secondary" type="button" data-edit-items>Change pieces</button>') +
         (mobileLookChooser
           ? '<button class="secondary mobile-look-return" type="button" data-close-look-picker>Back to look</button>'
           : '')));
@@ -3109,6 +3464,13 @@
     }
 
     function liveWindow() {
+      if (current() && current().isSample) {
+        return '<div class="orbfield" data-orb-state="live" role="status">' +
+            '<span class="orbfield__label">Create your own look first to try Live mirror</span>' +
+            '<span class="orbfield__detail">Upload your photo and pieces to unlock real-time camera try-on.</span>' +
+          '</div>' +
+          '<button class="camctl" type="button" data-reset-sample>Try your own photo</button>';
+      }
       if (liveRequirementError) {
         return '<div class="orbfield orbfield--error" data-orb-state="live-error" role="alert">' +
             '<span class="orbfield__label orbfield__label--error">' + esc(liveRequirementError.title) + '</span>' +
@@ -3295,6 +3657,8 @@
       /* Do not depend on Array.prototype.at here: the main site still supports
        * older mobile Safari builds used by the mirror test devices. */
       var lead = ready[ready.length - 1] || ready[0] || null;
+      var leadReadyIndex = lead ? Math.max(0, ready.indexOf(lead)) : 0;
+      var readySlotIndex = 0;
       var rail = frames.map(function (frame) {
         var status = frame.imageUrl ? 'ready' : String(frame.status || 'QUEUED').toLowerCase();
         var label = frame.imageUrl ? 'Ready'
@@ -3302,16 +3666,23 @@
           : status === 'running' ? 'Creating'
           : status === 'queued' ? 'Queued'
           : 'Reviewing';
+        var lbIdx = frame.imageUrl ? readySlotIndex++ : 0;
         return '<div class="shoot-progress__slot" data-state="' + esc(status) + '" aria-label="Frame ' + frame.index + ': ' + esc(label) + '">' +
           (frame.imageUrl
-            ? '<img src="' + esc(frame.previewUrl || frame.imageUrl) + '" alt="Ready frame ' + frame.index + '" decoding="async">' +
+            ? '<button type="button" class="shoot-progress__hit" data-lightbox-open="' + lbIdx + '" aria-label="Inspect frame ' + frame.index + '">' +
+                '<img src="' + esc(frame.previewUrl || frame.imageUrl) + '" alt="Ready frame ' + frame.index + '" decoding="async">' +
+              '</button>' +
               (frame.downloadUrl ? '<a class="shoot-progress__download" href="' + esc(frame.downloadUrl) + '" download>Download</a>' : '')
             : '<span class="shoot-progress__slot-label">' + esc(frame.index + ' · ' + label) + '</span>') +
         '</div>';
       }).join('');
       return '<section class="shoot-progress" data-state="' + esc(state) + '" aria-live="polite">' +
         '<div class="shoot-progress__lead">' +
-          (lead ? '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="Ready frame ' + lead.index + '" decoding="async">' : '') +
+          (lead
+            ? '<button type="button" class="shoot-progress__lead-hit" data-lightbox-open="' + leadReadyIndex + '" aria-label="Inspect frame ' + lead.index + '">' +
+                '<img src="' + esc(lead.previewUrl || lead.imageUrl) + '" alt="Ready frame ' + lead.index + '" decoding="async">' +
+              '</button>'
+            : '') +
           '<span class="shoot-progress__count">' + esc((result.readyCount || ready.length) + ' of ' + (result.expectedCount || 5) + ' frames ready') + '</span>' +
           (lead && lead.downloadUrl ? '<a class="shoot-progress__lead-download" href="' + esc(lead.downloadUrl) + '" download>Download frame</a>' : '') +
         '</div>' +
@@ -3341,7 +3712,7 @@
       var src = activeResult && (activeResult.previewUrl || activeResult.mediaUrl || activeResult.urls && activeResult.urls[0]) ||
         lookDisplayUrl(l) || (!bridge && person.main ? (person.main.previewUrl || person.main.url) : '');
       return '<div class="lookframe" data-state="' + state + '">' +
-        (src ? '<img class="lookframe__img" src="' + esc(src) + '" alt="Your look">' : '') +
+        (src ? '<img class="lookframe__img lookframe__img--zoom" data-lightbox-open="0" src="' + esc(src) + '" alt="Your look">' : '') +
         '<span class="lookframe__cap">' + esc(caption) + '</span>' +
       '</div>';
     }
@@ -3385,10 +3756,13 @@
         return '<button class="act" type="button" data-act="' + k + '"' +
           ' data-on="' + (k === on ? '1' : '0') + '"><b>' + ACTS[k][0] + '</b></button>';
       }).join('');
+      var isSampleLook = !!(current() && current().isSample);
       return '<div class="actwrap">' +
           '<div class="acts">' + row + '</div>' +
           '<div class="actsay" data-actsay>' + say + '</div>' +
-          '<button class="secondary mobile-look-switch" type="button" data-edit-items>Change pieces</button>' +
+          (isSampleLook
+            ? '<button class="secondary mobile-look-switch" type="button" data-reset-sample>Try your own photo</button>'
+            : '<button class="secondary mobile-look-switch" type="button" data-edit-items>Change pieces</button>') +
         '</div>';
     }
 
@@ -3396,7 +3770,10 @@
       var option = view === 'shoot' ? selectedOption('shoot', look)
                  : view === 'video' ? selectedOption('fash', look)
                  : view === 'bg' ? selectedOption('bg', look) : null;
-      return option ? option.name : 'Finished result';
+      if (option) return option.name;
+      var activeResult = look && look.actionResults && look.actionResults[view === 'bg' ? 'background' : view];
+      if (activeResult && activeResult.label) return activeResult.label;
+      return 'Finished result';
     }
 
     function renderShow() {
@@ -3674,6 +4051,10 @@
       var task = ++uploadTaskId;
       preparingFiles = true;
       uploadError = '';
+      if (canAutoSeedSample()) {
+        seedSampleLook();
+      }
+
       if (liveOverlay && !liveOverlay.hidden && liveStart && !liveTransport) {
         liveStart.hidden = !canStartServerLive();
       }
@@ -3782,6 +4163,55 @@
       render(); notifyGateChange();
     }
 
+    function openAction(k) {
+      actionError = null;
+      mobileLookChooser = false;
+      var cur = current();
+      if (k === 'live') {
+        pickerKind = null;
+        awaitingAspect = null;
+        view = 'live';
+        render();
+        notifyGateChange();
+        return;
+      }
+      if (view === 'live') { stopCamera(); camError = ''; }
+      if (cur && cur.isSample) {
+        var deliveries = cur.savedDeliveries || {};
+        cur.actionResults = cur.actionResults || {};
+        pickerKind = null;
+        awaitingAspect = null;
+        pendingAction = null;
+        if (k === 'shoot' && Array.isArray(deliveries.shoots) && deliveries.shoots[0] && deliveries.shoots[0].result) {
+          cur.actionResults.shoot = deliveries.shoots[0].result;
+          cur.shot = true;
+          view = 'shoot';
+          render();
+          notifyGateChange();
+          return;
+        }
+        if (k === 'bg' && Array.isArray(deliveries.scenes) && deliveries.scenes[0] && deliveries.scenes[0].result) {
+          cur.actionResults.background = deliveries.scenes[0].result;
+          view = 'bg';
+          render();
+          notifyGateChange();
+          return;
+        }
+        if (k === 'fash' && Array.isArray(deliveries.videos) && deliveries.videos[0] && deliveries.videos[0].result) {
+          cur.actionResults.video = deliveries.videos[0].result;
+          cur.video = true;
+          view = 'video';
+          render();
+          notifyGateChange();
+          return;
+        }
+      }
+      pickerKind = k;
+      awaitingAspect = null;
+      render();
+      notifyGateChange();
+    }
+
     document.addEventListener('click', function (ev) {
       var t = ev.target, b;
       if (t.closest('[data-live-start]')) { startServerLive(); return; }
@@ -3795,6 +4225,8 @@
       }
       if (t.closest('[data-demo-person]')) { loadStudioSample('main', DEMO_STUDIO_MODEL); return; }
       if (t.closest('[data-demo-garment]')) { loadStudioSample('items', DEMO_STUDIO_COAT); return; }
+      if (t.closest('[data-reset-sample]')) { resetSampleLook(); return; }
+      if (t.closest('[data-restore-sample]')) { restoreSampleLook(); return; }
       if (t.closest('[data-qa-toggle]')) { qaDrawerOpen = !qaDrawerOpen; lastShowHtml = ''; renderShow(); return; }
       if (t.closest('[data-make-film]')) { openAction('fash'); return; }
       if ((b = t.closest('[data-lightbox-open]'))) {
@@ -3803,22 +4235,28 @@
         var lbAct = lbLook && lbLook.actionResults && lbLook.actionResults[view === 'bg' ? 'background' : view];
         if (view === 'shoot' && lbAct && Array.isArray(lbAct.frames)) {
           var lbReady = lbAct.frames.filter(function (f) { return !!f.imageUrl; }).map(function (f, i) {
-            return { imageUrl: f.imageUrl, previewUrl: f.previewUrl || f.imageUrl, downloadUrl: f.downloadUrl || f.imageUrl, label: 'Editorial Frame ' + (f.index || (i + 1)) };
+            return {
+              imageUrl: f.imageUrl,
+              previewUrl: f.previewUrl || f.imageUrl,
+              downloadUrl: f.downloadUrl || f.imageUrl,
+              label: f.label || ('Editorial Frame ' + (f.index || (i + 1)))
+            };
           });
           var shId = lbAct.shootId || (bridgeState && bridgeState.shoot && bridgeState.shoot.shoot_id) || '';
           openLightbox(lbReady, lbIdx, {
-            title: 'Editorial Shoot',
+            title: (lbAct && lbAct.label) || 'Editorial Shoot',
             zipUrl: shId ? '/api/profile/editorial-shoots/' + encodeURIComponent(shId) + '/download-all' : ''
           });
         } else {
           var singleUrl = (lbAct && (lbAct.mediaUrl || (lbAct.urls && lbAct.urls[0]) || lbAct.previewUrl)) || lookDisplayUrl(lbLook);
+          var singleLabel = (lbAct && lbAct.label) || (view === 'bg' ? 'Standard Scene' : 'Approved Look');
           if (singleUrl) {
             openLightbox([{
               imageUrl: singleUrl,
               previewUrl: singleUrl,
               downloadUrl: (lbAct && lbAct.downloadUrl) || singleUrl,
-              label: view === 'bg' ? 'Standard Scene' : 'Approved Look'
-            }], 0, { title: view === 'bg' ? 'Standard Scene' : 'Approved Look' });
+              label: singleLabel
+            }], 0, { title: singleLabel });
           }
         }
         return;
@@ -3970,17 +4408,8 @@
         step = 1; view = 'look'; render(); return;
       }
       if ((b = t.closest('[data-act]'))) {
-        var k = b.getAttribute('data-act');
-        actionError = null; mobileLookChooser = false;
-        /* Live is not a generated branch. Every generated action opens its visual
-         * catalogue on the left mirror first, then the destination format. */
-        if (k === 'live') {
-          pickerKind = null; awaitingAspect = null; view = 'live'; render(); return;
-        }
-        if (view === 'live') { stopCamera(); camError = ''; }
-        pickerKind = k;
-        awaitingAspect = null;
-        render(); notifyGateChange(); return;
+        openAction(b.getAttribute('data-act'));
+        return;
       }
       if ((b = t.closest('[data-aspect]'))) {
         var kind = awaitingAspect;
@@ -4222,11 +4651,14 @@
           itemCount: items.length, max: MAX_ITEMS,
           looks: looks.map(function (l) {
             return { id: l.id, items: l.items.length,
+                     isSample: !!l.isSample,
                      background: l.bg != null ? BACKGROUNDS[l.bg] : null,
                      shootStyle: l.shootStyle != null ? SHOOT_STYLES[l.shootStyle].name : null,
                      videoStyle: l.videoStyle != null ? VIDEO_STYLES[l.videoStyle].name : null,
                      shot: l.shot, video: l.video };
           }),
+          sampleLookActive: !!(current() && current().isSample),
+          sampleDismissed: getSampleDismissed(),
           selected: selected, lookVisible: lookVisible(), pending: pending,
           awaitingAspect: awaitingAspect, pendingAction: pendingAction,
           actionError: actionError,

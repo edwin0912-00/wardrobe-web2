@@ -47,8 +47,13 @@
       ':host{display:block;position:relative;width:100%;height:100%;overflow:hidden;background:#080B10;color:#E6ECF4;} ',
       '.bar-nav{display:none !important;} ',
       '.hint{display:none !important;} ',
-      '.deck{width:100%;height:100%;overflow-y:auto;overscroll-behavior:contain;} ',
-      '.panel{min-height:100%;} ',
+      '.deck{width:100%;height:100%;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:none !important;} ',
+      '.panel{min-height:100%;scroll-snap-align:none !important;} ',
+      /* IntersectionObserver inside a matrix3d-projected ShadowRoot can fail to fire on
+       * WebKit/mobile, leaving panels 02-10 invisible at opacity:0. Force all panel
+       * content visible immediately without modifying the SHA-locked source HTML. */
+      '.panel,.panel .node,.panel .fail,.panel .sheet,.panel .bp g.u{opacity:1 !important;transform:none;} ',
+      '.drawer-body{touch-action:pan-y;-webkit-overflow-scrolling:touch;} ',
       /* Keep Panel 01 balanced inside the projected 1200x800 laptop aperture so all 5
        * showcase frames, step captions, and hero metric labels clear the bottom bezel. */
       'section.panel:first-of-type{padding:66px 72px 28px 52px;justify-content:center;} ',
@@ -74,8 +79,8 @@
        * belong to the verified deck instead of escaping into the camera journey. */
       '@media (max-width:767px){',
         ':host([data-screen-scroll="1"]){touch-action:none;} ',
-        ':host([data-screen-scroll="1"]) .deck{touch-action:none;overscroll-behavior:none;-webkit-overflow-scrolling:auto;} ',
-        ':host([data-screen-scroll="1"]) .panel{padding:66px 62px 54px;justify-content:flex-start;} ',
+        ':host([data-screen-scroll="1"]) .deck{touch-action:none;overscroll-behavior:none;-webkit-overflow-scrolling:auto;scroll-snap-type:none !important;} ',
+        ':host([data-screen-scroll="1"]) .panel{padding:66px 62px 54px;justify-content:flex-start;min-height:100%;height:auto;} ',
         ':host([data-screen-scroll="1"]) h1{font-size:72px;line-height:1.02;} ',
         ':host([data-screen-scroll="1"]) h2{font-size:58px;line-height:1.06;} ',
         ':host([data-screen-scroll="1"]) .lede,:host([data-screen-scroll="1"]) .sub{font-size:34px;line-height:1.42;} ',
@@ -134,7 +139,9 @@
     var mode = 'camera'; // camera | settling | screen
     var ready = false;
     var loadError = null;
-    var touchY = null;
+    var touchStartY = null;
+    var touchLastY = null;
+    var touchMoved = false;
     var lastFrame = null;
     /* This time is a measured frame inside the calibrated laptop window, not
      * a generic percentage of page scroll.  It matches the visible stop in
@@ -242,6 +249,11 @@
         });
         deck = shadow.querySelector('#deck');
         if (!deck) throw new Error('pipeline deck scroll root is missing');
+        /* Mark every panel active immediately so WebKit/mobile never leaves panels
+         * 02-10 blank when IntersectionObserver skips matrix3d ShadowRoot children. */
+        Array.prototype.forEach.call(shadow.querySelectorAll('.panel'), function (panel) {
+          if (panel && panel.classList) panel.classList.add('on');
+        });
         ready = true;
         return controller;
       }).catch(function (error) {
@@ -264,6 +276,9 @@
       if (!deck) return 0;
       var max = maxScroll();
       deck.scrollTop = clamp01(value) * max;
+      if (typeof deck.dispatchEvent === 'function' && typeof Event === 'function') {
+        deck.dispatchEvent(new Event('scroll'));
+      }
       return progress();
     }
 
@@ -284,6 +299,9 @@
     function handBack(delta) {
       var amount = Number(delta) || 0;
       terminalSettleToken += 1;
+      touchStartY = null;
+      touchLastY = null;
+      touchMoved = false;
       if (surface && typeof surface.setLaptopTerminalLock === 'function') {
         surface.setLaptopTerminalLock(false);
       }
@@ -322,7 +340,7 @@
         if (reverseReleaseDistance < REVERSE_RELEASE_THRESHOLD_PX) return true;
         var outward = Math.min(
           REVERSE_RELEASE_MAX_DELTA_PX,
-          reverseReleaseDistance - REVERSE_RELEASE_THRESHOLD_PX
+          Math.max(24, reverseReleaseDistance - REVERSE_RELEASE_THRESHOLD_PX)
         );
         handBack(-outward);
         return true;
@@ -410,10 +428,54 @@
       return true;
     }
 
+    function eventPath(event) {
+      if (event && typeof event.composedPath === 'function') return event.composedPath();
+      var path = [];
+      var node = event && event.target;
+      while (node) {
+        path.push(node);
+        node = node.parentNode || node.host || null;
+      }
+      return path;
+    }
+
+    function isChromeNavTarget(event) {
+      return eventPath(event).some(function (node) {
+        if (!node || node.nodeType !== 1) return false;
+        if (typeof node.matches === 'function') {
+          if (node.matches('.chrome-actions, nav, [data-looks], [data-rack-open], [data-how], [data-sound], .rack-layer')) {
+            return true;
+          }
+        }
+        if (node.classList && (node.classList.contains('chrome-actions') || node.classList.contains('rack-layer'))) {
+          return true;
+        }
+        if (typeof node.hasAttribute === 'function' && (
+          node.hasAttribute('data-looks') ||
+          node.hasAttribute('data-rack-open') ||
+          node.hasAttribute('data-how') ||
+          node.hasAttribute('data-sound')
+        )) {
+          return true;
+        }
+        return String(node.tagName || '').toLowerCase() === 'nav';
+      });
+    }
+
     function drawerScrollTarget(event) {
-      var path = event.composedPath ? event.composedPath() : [];
-      return path.some(function (node) {
+      return eventPath(event).some(function (node) {
         return node && node.classList && node.classList.contains('drawer-body');
+      });
+    }
+
+    function isDrawerInteractiveTarget(event) {
+      return eventPath(event).some(function (node) {
+        if (!node) return false;
+        if (node.id === 'drawer-close') return true;
+        return !!(node.classList && (
+          node.classList.contains('drawer-close') ||
+          node.classList.contains('scrim')
+        ));
       });
     }
 
@@ -429,34 +491,63 @@
       consumeDelta(event.deltaY);
     }
 
+    function pointerDown(event) {
+      if (mode !== 'settling' || isChromeNavTarget(event)) return;
+      /* Prevent an accidental tap mid-settle from bubbling to engine.js's onTakeover
+       * and aborting the terminal camera settle, while keeping chrome navigation live. */
+      event.stopPropagation();
+    }
+
     function touchStart(event) {
+      if (isChromeNavTarget(event)) {
+        touchStartY = null;
+        touchLastY = null;
+        touchMoved = false;
+        return;
+      }
       if (mode === 'settling') {
-        touchY = null;
-        event.preventDefault();
+        touchStartY = null;
+        touchLastY = null;
+        touchMoved = false;
         event.stopPropagation();
         return;
       }
-      if (mode !== 'screen' || drawerScrollTarget(event) || !event.touches.length) return;
-      touchY = event.touches[0].clientY;
-      event.preventDefault();
+      if (mode !== 'screen' || drawerScrollTarget(event) || isDrawerInteractiveTarget(event) ||
+          !event.touches || !event.touches.length) return;
+      /* Never call preventDefault() in touchstart: doing so suppresses synthetic click
+       * events on iOS Safari and Android Chrome, killing taps on nodes, drawer controls
+       * and navigation buttons. Only prevent default in touchmove once a drag starts. */
+      touchStartY = event.touches[0].clientY;
+      touchLastY = touchStartY;
+      touchMoved = false;
     }
 
     function touchMove(event) {
+      if (isChromeNavTarget(event)) return;
       if (mode === 'settling') {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
-      if (mode !== 'screen' || touchY === null || drawerScrollTarget(event) || !event.touches.length) return;
+      if (mode !== 'screen' || touchLastY === null || drawerScrollTarget(event) ||
+          isDrawerInteractiveTarget(event) || !event.touches || !event.touches.length) return;
       var y = event.touches[0].clientY;
-      var delta = touchY - y;
-      touchY = y;
+      if (!touchMoved) {
+        if (Math.abs(y - touchStartY) <= 4) return;
+        touchMoved = true;
+      }
+      var delta = touchLastY - y;
+      touchLastY = y;
       event.preventDefault();
       event.stopPropagation();
       consumeDelta(delta);
     }
 
-    function touchEnd() { touchY = null; }
+    function touchEnd() {
+      touchStartY = null;
+      touchLastY = null;
+      touchMoved = false;
+    }
 
     function keydown(event) {
       if (mode === 'settling') {
@@ -487,9 +578,11 @@
 
     function installInput() {
       window.addEventListener('wheel', wheel, { capture: true, passive: false });
-      window.addEventListener('touchstart', touchStart, { capture: true, passive: false });
+      window.addEventListener('pointerdown', pointerDown, { capture: true, passive: true });
+      window.addEventListener('touchstart', touchStart, { capture: true, passive: true });
       window.addEventListener('touchmove', touchMove, { capture: true, passive: false });
       window.addEventListener('touchend', touchEnd, { capture: true, passive: true });
+      window.addEventListener('touchcancel', touchEnd, { capture: true, passive: true });
       window.addEventListener('keydown', keydown, { capture: true, passive: false });
     }
 
@@ -538,9 +631,11 @@
       terminalSettleToken += 1;
       clearScreenOwnership();
       window.removeEventListener('wheel', wheel, { capture: true });
+      window.removeEventListener('pointerdown', pointerDown, { capture: true });
       window.removeEventListener('touchstart', touchStart, { capture: true });
       window.removeEventListener('touchmove', touchMove, { capture: true });
       window.removeEventListener('touchend', touchEnd, { capture: true });
+      window.removeEventListener('touchcancel', touchEnd, { capture: true });
       window.removeEventListener('keydown', keydown, { capture: true });
     }
 

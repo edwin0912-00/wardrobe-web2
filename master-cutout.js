@@ -172,11 +172,14 @@
         global.WardrobeMediaPreview.removeEdgeBackground(pixels, {
           whiteThreshold: 238,
           whiteChroma: 18,
-          /* On the dark answer mirror a semitransparent white matte reads as a
-           * low-quality pixel fringe.  This operation is at native source size;
-           * remove the edge-connected white matte fully, then make the compact
-           * WebP only from this native alpha asset. */
+          /* On the dark answer mirror a semitransparent white matte or binary
+           * staircase reads as a low-quality pixel fringe. At native source size,
+           * remove outer white and trapped interior studio-white pockets, then
+           * apply 2-px smooth anti-aliased alpha matting with RGB defringing. */
           featherAlpha: 0,
+          removePureWhiteHoles: true,
+          softEdge: true,
+          defringe: true,
         });
         context.putImageData(pixels, 0, 0);
         nativeBlob = await pngBlob(canvas);

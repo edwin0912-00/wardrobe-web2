@@ -342,6 +342,11 @@
       var vh = viewport();
       stage.style.height = vh + 'px';
       track.style.height = (vh * totalScreens()) + 'px';
+      if (autoDrive && typeof autoDrive.destProgress === 'number' && isFinite(autoDrive.destProgress)) {
+        autoDrive.dest = Math.round(autoDrive.destProgress * Math.max(0, root.scrollHeight - viewport()));
+        autoDrive.dir = autoDrive.dest >= window.scrollY ? 1 : -1;
+        autoY = window.scrollY;
+      }
 
       /* SIZE FRAME SPACE.
        *
@@ -589,13 +594,31 @@
             v._wardrobePendingSeek = null;
             if (typeof next === 'number' && isFinite(next) && Math.abs(v.currentTime - next) > 0.012) {
               v.currentTime = next;
+              if (typeof v.addEventListener === 'function') {
+                v.addEventListener('seeked', function onSeekedFinal() {
+                  lastWritten = -1;
+                  schedule();
+                }, { once: true });
+              }
             }
+            /* Re-publish onFrame after the deferred seek completes so downstream
+             * surfaces (laptop/TV) always observe the final decoded videoTime. */
+            lastWritten = -1;
+            schedule();
           }, { once: true });
         }
         return;
       }
       v._wardrobePendingSeek = null;
       v.currentTime = t;
+      if (force && v.seeking && typeof v.addEventListener === 'function' && !v._wardrobeForceSeekWired) {
+        v._wardrobeForceSeekWired = true;
+        v.addEventListener('seeked', function onForceSeeked() {
+          v._wardrobeForceSeekWired = false;
+          lastWritten = -1;
+          schedule();
+        }, { once: true });
+      }
     }
 
     function write(p, force) {
@@ -611,8 +634,17 @@
        * scroll scrubbing never blocks on H.264 decoder seeks; the video stays as fallback. */
       if (intro) {
         var ist = introState(p);
-        var introGone = ist.gone && firstLegPainted;
-        var introOpacity = ist.gone ? 1 : ist.opacity;
+        var activeRoom = videos[r.idx];
+        /* Never keep the textile safety frame pinned over legs 1..3 (for example,
+         * jumping directly from Intro to HOW on leg 3 before leg 0 has played). */
+        if (r.idx >= 1 && !firstLegPainted && (
+          (activeRoom && activeRoom.src && activeRoom.duration && isFinite(activeRoom.duration)) ||
+          p > legsStart()
+        )) {
+          firstLegPainted = true;
+        }
+        var introGone = ist.gone && (firstLegPainted || r.idx >= 1);
+        var introOpacity = ist.gone ? (introGone ? 0 : 1) : ist.opacity;
         var seqHandled = introSequence && typeof introSequence.render === 'function'
           ? introSequence.render(ist.u, introOpacity, introGone)
           : false;
@@ -1178,11 +1210,12 @@
       var requestedProgress = typeof opts.progress === 'number' && isFinite(opts.progress)
         ? clamp01(opts.progress)
         : null;
-      var dest = requestedProgress !== null
-        ? Math.round(requestedProgress * (root.scrollHeight - viewport()))
+      var destProgress = requestedProgress !== null
+        ? requestedProgress
         : opts.toStation === false
-        ? Math.round(clamp01(legsStart() + (leg / n) * (1 - legsStart())) * (root.scrollHeight - viewport()))
-        : stationScrollFor(leg, requestedStation);
+        ? clamp01(legsStart() + (leg / n) * (1 - legsStart()))
+        : stationProgressFor(leg, requestedStation);
+      var dest = Math.round(destProgress * Math.max(0, root.scrollHeight - viewport()));
 
       cancelAuto('superseded');
       /* Release the hold for the duration. The gate that was closed a moment ago is the
@@ -1196,7 +1229,9 @@
 
       return new Promise(function (resolve) {
         autoDrive = {
-          dest: dest, resolve: resolve,
+          dest: dest,
+          destProgress: destProgress,
+          resolve: resolve,
           ease: opts.ease || config.inertia || 0.085,
           /* Which way this move travels, so the backstop can tell an external jump from
            * ordinary interpolation. */
@@ -1216,9 +1251,9 @@
              * percent behind here lets the ordinary resistance curve pull `target` back
              * below the station on the final asynchronous scroll event; the auto move
              * resolves while the UI never actually arrives. Certify the exact final
-             * frame, then let the destination station install its own gate. */
+             * frame with force=true so pending seeks are flushed immediately. */
             current = target;
-            write(current, false);
+            write(current, true);
             cancelAuto('arrived');
             applyLock();
             schedule();
